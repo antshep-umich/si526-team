@@ -26,6 +26,18 @@ householdsRouter.route("/current/membership").delete(requireHousehold, household
 householdsRouter.route("/current/notices").get(requireHousehold, households.notices).all(methodNotAllowed);
 householdsRouter.route("/current/notices/seen").put(requireHousehold, households.noticesSeen).all(methodNotAllowed);
 householdsRouter
+  .route("/current/manager-election")
+  .get(requireHousehold, households.managerElection)
+  .all(methodNotAllowed);
+householdsRouter
+  .route("/current/manager-election/open-to-nomination")
+  .put(requireHousehold, households.openToNomination)
+  .all(methodNotAllowed);
+householdsRouter
+  .route("/current/manager-election/vote")
+  .put(requireHousehold, households.managerVote)
+  .all(methodNotAllowed);
+householdsRouter
   .route("/current/invite-code")
   .post(requireHousehold, households.newInviteCode)
   .all(methodNotAllowed);

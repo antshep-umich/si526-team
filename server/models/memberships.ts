@@ -46,6 +46,8 @@ export async function removeMembership(userId: string): Promise<{ householdDelet
       return { householdDeleted: true };
     }
     await tx.chore.updateMany({ where: { householdId, assigneeId: userId, completedAt: null }, data: { assigneeId: null } });
+    // SCRUM-62: votes for them go too. Their own vote went with their membership.
+    await tx.membership.updateMany({ where: { householdId, managerVoteForId: userId }, data: { managerVoteForId: null } });
     await tx.householdNotice.create({ data: { householdId, kind: "member_left", personName: gone.user.name } });
     return { householdDeleted: false };
   });
@@ -54,4 +56,40 @@ export async function removeMembership(userId: string): Promise<{ householdDelet
 /** Marks household notices up to `seenAt` as shown to this member (SCRUM-75). */
 export function setNoticesSeen(userId: string, seenAt: Date): Promise<Membership> {
   return getPrisma().membership.update({ where: { userId }, data: { noticesSeenAt: seenAt } });
+}
+
+/**
+ * Turns "Open to nomination" on or off (SCRUM-62). Turning it off clears every vote for the
+ * member in the same write, so a vote can't outlive the nomination.
+ */
+export async function setOpenToNomination(userId: string, open: boolean): Promise<Membership> {
+  return getPrisma().$transaction(async (tx) => {
+    const membership = await tx.membership.update({ where: { userId }, data: { openToNomination: open } });
+    if (!open) {
+      await tx.membership.updateMany({
+        where: { householdId: membership.householdId, managerVoteForId: userId },
+        data: { managerVoteForId: null },
+      });
+    }
+    return membership;
+  });
+}
+
+/**
+ * Saves the member's one vote for household manager (SCRUM-62), replacing any earlier one;
+ * null takes it back. Returns false, saving nothing, unless the nominee is in the voter's
+ * household and open to nomination. The check and the write share a transaction.
+ */
+export async function setManagerVote(userId: string, householdId: string, nomineeId: string | null): Promise<boolean> {
+  return getPrisma().$transaction(async (tx) => {
+    if (nomineeId !== null) {
+      const nominee = await tx.membership.findFirst({
+        where: { userId: nomineeId, householdId, openToNomination: true },
+        select: { userId: true },
+      });
+      if (!nominee) return false;
+    }
+    await tx.membership.update({ where: { userId }, data: { managerVoteForId: nomineeId } });
+    return true;
+  });
 }

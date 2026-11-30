@@ -20,11 +20,12 @@ import { useToast } from "../components/Toast.tsx";
 import AppearanceSection from "./AppearanceSection.tsx";
 import Header from "./Header.tsx";
 import LeaveHouseholdSection from "./LeaveHouseholdSection.tsx";
+import ManagerNominationSection from "./ManagerNominationSection.tsx";
 import styles from "./Profile.module.css";
 import { FormError } from "./Screen.tsx";
 
 // Your profile (Jira SCRUM-72 User profile page; Figma "User Profile", 637:197): your
-// name and email, your chore preferences, how the household assigns chores, light or
+// name and email, your chore preferences, nominating a household manager (SCRUM-62), how the household assigns chores, light or
 // dark mode, and leaving the household (SCRUM-75). Opened from the header menu. Each section saves on its own, with its own Save and Cancel.
 
 /** The story's words for any failed save. */
@@ -47,11 +48,18 @@ export default function Profile({ household, onHouseholdChange, onLeft }: Props)
       <Header title={household.name} />
       <ProfileInformation household={household} onHouseholdChange={onHouseholdChange} />
       <ChorePreferencesSection />
+      <NominationFor />
       <ManagerPreferencesSection household={household} onHouseholdChange={onHouseholdChange} />
       <AppearanceSection />
       <LeaveHouseholdSection household={household} onLeft={onLeft} />
     </main>
   );
+}
+
+/** SCRUM-62 nominations, once the session says who "you" are. */
+function NominationFor() {
+  const { data: session } = authClient.useSession();
+  return session?.user ? <ManagerNominationSection userId={session.user.id} /> : null;
 }
 
 function ProfileInformation({ household, onHouseholdChange }: ProfileProps) {

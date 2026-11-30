@@ -12,6 +12,7 @@ import {
   regenerateInviteCode,
   type HouseholdWithMembers,
 } from "../services/households.js";
+import { getManagerElection, saveManagerVote, saveOpenToNomination } from "../services/managerElection.js";
 import { markNoticesSeen, unseenNotices } from "../services/notices.js";
 import { chorePreferencesOf, saveAssignmentMethod, saveChorePreferences } from "../services/preferences.js";
 import { bodyText } from "./body.js";
@@ -112,4 +113,21 @@ export const notices: RequestHandler = async (_req, res) => {
 export const noticesSeen: RequestHandler = async (req, res) => {
   await markNoticesSeen(currentMembership(res), req.body?.through);
   res.status(HttpStatus.NO_CONTENT).end();
+};
+
+/** GET /api/households/current/manager-election: 200 with nominees, their votes, and yours (SCRUM-62). */
+export const managerElection: RequestHandler = async (_req, res) => {
+  res.status(HttpStatus.OK).json(await getManagerElection(currentMembership(res)));
+};
+
+/** PUT /api/households/current/manager-election/open-to-nomination { openToNomination }: 200 with the election. */
+export const openToNomination: RequestHandler = async (req, res) => {
+  const election = await saveOpenToNomination(currentMembership(res), req.body?.openToNomination);
+  res.status(HttpStatus.OK).json(election);
+};
+
+/** PUT /api/households/current/manager-election/vote { nomineeId }: 200 with the election; null takes the vote back. */
+export const managerVote: RequestHandler = async (req, res) => {
+  const election = await saveManagerVote(currentMembership(res), req.body?.nomineeId);
+  res.status(HttpStatus.OK).json(election);
 };
