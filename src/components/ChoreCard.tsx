@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import Chip from "./Chip.tsx";
 import Collapse from "./Collapse.tsx";
+import DetailsPanel, { DetailsLink } from "./DetailsPanel.tsx";
 import styles from "./ChoreCard.module.css";
 import ThemedIcon from "./ThemedIcon.tsx";
 
@@ -105,31 +106,17 @@ export default function ChoreCard({ name, details, status, onToggle, busy = fals
       </div>
       {panel && (
         <Collapse open={open} id={panelId}>
-          <div className={styles.panel}>
-            <dl className={styles.facts}>
-              {panel.rows.map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            {panel.onEdit && (
-              <button type="button" className={styles.edit} aria-label={`Edit ${name}`} onClick={panel.onEdit}>
-                <ThemedIcon name="pencil" />
-              </button>
-            )}
-            {panel.onViewHistory && (
-              <button
-                type="button"
-                className={styles.historyButton}
-                onClick={panel.onViewHistory}
-                aria-label={`View history for ${name}`}
-              >
-                View history
-              </button>
-            )}
-          </div>
+          <DetailsPanel
+            rows={panel.rows}
+            edit={panel.onEdit && { label: `Edit ${name}`, onClick: panel.onEdit }}
+            link={
+              panel.onViewHistory && (
+                <DetailsLink onClick={panel.onViewHistory} aria-label={`View history for ${name}`}>
+                  View history
+                </DetailsLink>
+              )
+            }
+          />
         </Collapse>
       )}
     </div>

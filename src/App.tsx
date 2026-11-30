@@ -1,6 +1,5 @@
 
 import { useEffect, useState } from "react";
-import type { HouseholdMember } from "../shared/api.ts";
 import { getCurrentHousehold, type Household } from "./api/households.ts";
 import { authClient } from "./auth.ts";
 import { forgetChoreFilter } from "./choreFilter.ts";
@@ -20,7 +19,6 @@ import Home from "./screens/Home.tsx";
 import House from "./screens/House.tsx";
 import HouseholdCreated from "./screens/HouseholdCreated.tsx";
 import HouseholdChoreHistory from "./screens/HouseholdChoreHistory.tsx";
-import HousemateProfile from "./screens/HousemateProfile.tsx";
 import Profile from "./screens/Profile.tsx";
 import JoinHousehold from "./screens/JoinHousehold.tsx";
 import LogIn from "./screens/LogIn.tsx";
@@ -90,9 +88,10 @@ type HouseholdState =
   | { status: "ready"; household: Household };
 
 /**
- * The screens inside a household: the Schedule, the House tab's two, and the Chores tab's
- * others (profile is under Chores until it has a tab). Edit chore and a chore's history
- * open from the Chore List or the Schedule, and stay under the tab they came from.
+ * The screens inside a household: the Schedule, the House tab, and the Chores tab's others.
+ * Your profile is under Chores from the menu, or under House from "Edit preferences" there.
+ * Edit chore and a chore's history open from the Chore List or the Schedule, and stay under
+ * the tab they came from.
  */
 type ChoreTab = "chores" | "schedule";
 type View =
@@ -102,8 +101,7 @@ type View =
   | { name: "household-history" }
   | { name: "edit-chore"; chore: Chore; from: ChoreTab }
   | { name: "chore"; choreId: string; from: ChoreTab }
-  | { name: "housemate"; member: HouseholdMember }
-  | { name: "profile" };
+  | { name: "profile"; from?: "house" }; // from "Edit preferences" on the House tab, it stays under House
 
 function SignedIn({ userId }: { userId: string }) {
   const [state, setState] = useState<HouseholdState>({ status: "loading" });
@@ -241,10 +239,7 @@ function SignedIn({ userId }: { userId: string }) {
         );
         break;
       case "house":
-        content = <House userId={userId} onOpenHousemate={(member) => setView({ name: "housemate", member })} />;
-        break;
-      case "housemate":
-        content = <HousemateProfile member={view.member} />;
+        content = <House userId={userId} onOpenProfile={() => setView({ name: "profile", from: "house" })} />;
         break;
       case "profile":
         content = (
@@ -273,7 +268,7 @@ function SignedIn({ userId }: { userId: string }) {
       onLogOut: logOut,
     };
     const tab: TabId =
-      view.name === "house" || view.name === "housemate"
+      view.name === "house" || (view.name === "profile" && view.from === "house")
         ? "house"
         : view.name === "schedule" || ((view.name === "edit-chore" || view.name === "chore") && view.from === "schedule")
           ? "schedule"

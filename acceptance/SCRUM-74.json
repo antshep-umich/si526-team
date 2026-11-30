@@ -12,7 +12,7 @@
       "id": "AC2",
       "text": "User Action: Selects a housemate. Expected System Behavior: That housemate’s profile opens (see SCRUM-72 and SCRUM-63).",
       "verify": "test",
-      "note": "Placeholder until SCRUM-72 and SCRUM-63 are built: a housemate opens a stand-in profile screen (README Conflicts row 35)."
+      "note": "Team decision (Anthony, 2026-11-30): the housemate's profile drops down under their row, like a chore card's details: when they joined, this week's progress and their preferred chores (SCRUM-63, README Conflicts row 59)."
     },
     {
       "id": "AC3",

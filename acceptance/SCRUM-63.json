@@ -6,17 +6,20 @@
     {
       "id": "AC1",
       "text": "User Action: Opens a housemate’s profile from the House tab. Expected System Behavior: A “Preferred chores” section lists the chores that housemate marked as preferred (see SCRUM-61), in alphabetical order. The section is view only.",
-      "verify": "test"
+      "verify": "test",
+      "note": "Team decision (Anthony, 2026-11-30): a housemate's “profile” drops down under their row on the House tab, like a chore card's details, rather than opening a screen (README Conflicts row 59)."
     },
     {
       "id": "AC2",
       "text": "User Action: Opens their own profile. Expected System Behavior: The “Preferred chores” section shows their own preferences with an “Edit preferences” link.",
-      "verify": "test"
+      "verify": "test",
+      "note": "Team decision (Anthony, 2026-11-30): your own “profile” here is the dropdown under your own row on the House tab, with your preferred chores and “Edit preferences” (README Conflicts row 59)."
     },
     {
       "id": "AC3",
       "text": "User Action: Clicks “Edit preferences.” Expected System Behavior: The chore preferences screen from SCRUM-61 opens. After saving, the profile shows the updated list.",
-      "verify": "test"
+      "verify": "test",
+      "note": "SCRUM-61's chore preferences are the “Set chore preferences” section of your profile (SCRUM-72), so “Edit preferences” opens your profile, and the House tab shows the saved list when you come back (README Conflicts rows 46 and 59)."
     },
     {
       "id": "AC4",
@@ -26,7 +29,8 @@
     {
       "id": "AC5",
       "text": "System state: A preferred chore is deleted from the household. Expected System Behavior: It no longer appears in anyone’s preferred chores.",
-      "verify": "test"
+      "verify": "manual",
+      "note": "Can't happen: preferred chores are SCRUM-72's fixed chore types, not the household's chores (README Conflicts row 46), so nothing can be deleted from them."
     },
     {
       "id": "AC6",
@@ -36,12 +40,14 @@
     {
       "id": "AC7",
       "text": "Error Condition: The user has no preferred chores on their own profile. Message: “You haven’t picked any preferred chores yet.” with a “Set preferences” link.",
-      "verify": "test"
+      "verify": "test",
+      "note": "On your own row's dropdown; “Set preferences” opens your profile, as “Edit preferences” does (README Conflicts row 59)."
     },
     {
       "id": "AC8",
       "text": "Error Condition: Preferences fail to load. Message: “We couldn’t load preferred chores. Please try again.” with a “Retry” button.",
-      "verify": "test"
+      "verify": "manual",
+      "note": "Can't happen on its own: preferred chores come with the House page, so if they can't load, the page shows SCRUM-74's “We couldn't load your household. Please try again.” with Retry instead (README Conflicts row 59)."
     }
   ]
 }

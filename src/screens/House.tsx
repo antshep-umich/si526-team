@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { HouseholdMember } from "../../shared/api.ts";
 import { getCurrentHousehold, type Household } from "../api/households.ts";
 import Avatar from "../components/Avatar.tsx";
 import Button from "../components/Button.tsx";
+import Collapse from "../components/Collapse.tsx";
 import ThemedIcon from "../components/ThemedIcon.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { inviteLink } from "../inviteLink.ts";
 import { usePolling } from "../usePolling.ts";
 import Header from "./Header.tsx";
 import styles from "./House.module.css";
+import HousemateDetails from "./HousemateDetails.tsx";
 
 // SCRUM-74 House Page. Not in Figma yet (placeholder): built from the design system as agreed
 // in docs/superpowers/specs/2026-11-15-house-tab-design.md (README Conflicts rows 35 and 36).
@@ -16,13 +18,13 @@ import styles from "./House.module.css";
 type HouseProps = {
   /** The signed-in user, whose row says "You". */
   userId: string;
-  /** Opens a housemate's profile (a placeholder until SCRUM-72 and SCRUM-63). */
-  onOpenHousemate: (member: HouseholdMember) => void;
+  /** Opens your profile, from "Edit preferences" in your own row's dropdown (SCRUM-63 AC3). */
+  onOpenProfile: () => void;
 };
 
 type State = { status: "loading" } | { status: "failed" } | { status: "ready"; household: Household };
 
-export default function House({ userId, onOpenHousemate }: HouseProps) {
+export default function House({ userId, onOpenProfile }: HouseProps) {
   const [state, setState] = useState<State>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   const [inviting, setInviting] = useState(false);
@@ -128,24 +130,14 @@ export default function House({ userId, onOpenHousemate }: HouseProps) {
           Housemates
         </h2>
         <ul className={`${styles.card} ${styles.rows}`}>
-          {members.map((member) => {
-            const you = member.userId === userId;
-            return (
-              <li key={member.userId} className={styles.row}>
-                <button
-                  type="button"
-                  className={styles.rowButton}
-                  aria-label={you ? `${member.name} (You)` : member.name}
-                  onClick={() => onOpenHousemate(member)}
-                >
-                  <Avatar name={member.name} />
-                  <span className={styles.name}>{member.name}</span>
-                  {you && <span className={styles.you}>You</span>}
-                  <ThemedIcon name="chevronDown" className={styles.chevron} />
-                </button>
-              </li>
-            );
-          })}
+          {members.map((member) => (
+            <HousemateRow
+              key={member.userId}
+              member={member}
+              you={member.userId === userId}
+              onOpenProfile={onOpenProfile}
+            />
+          ))}
         </ul>
       </section>
 
@@ -164,5 +156,34 @@ export default function House({ userId, onOpenHousemate }: HouseProps) {
         </Button>
       )}
     </main>
+  );
+}
+
+/**
+ * One housemate: their row opens a dropdown, as a chore card's does (SCRUM-74 AC2, SCRUM-63;
+ * Anthony 2026-11-30), instead of a profile screen.
+ */
+function HousemateRow({ member, you, onOpenProfile }: { member: HouseholdMember; you: boolean; onOpenProfile: () => void }) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <li className={styles.row}>
+      <button
+        type="button"
+        className={styles.rowButton}
+        aria-label={you ? `${member.name} (You)` : member.name}
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <Avatar name={member.name} />
+        <span className={styles.name}>{member.name}</span>
+        {you && <span className={styles.you}>You</span>}
+        <ThemedIcon name="chevronDown" className={`${styles.chevron} ${open ? styles.up : ""}`} />
+      </button>
+      <Collapse open={open} id={panelId} lazy>
+        <HousemateDetails member={member} you={you} onEditPreferences={onOpenProfile} />
+      </Collapse>
+    </li>
   );
 }

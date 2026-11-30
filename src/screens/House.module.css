@@ -113,10 +113,51 @@
   color: var(--color-text-muted);
 }
 
-/* The one chevron icon, turned to point forward (as in the chore histories). */
+/* The chevron points down, and up while the row's dropdown is open (as on chore cards). */
 .chevron {
-  transform: rotate(-90deg);
   opacity: 0.7;
+}
+
+.up {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chevron {
+    transition: transform 220ms ease;
+  }
+}
+
+/*
+ * A housemate's dropdown (SCRUM-63) is the chore card's (DetailsPanel); only what's inside its
+ * values is styled here. This week: the sentence, then the Progress card's bar under it.
+ */
+.week {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.retry {
+  align-self: flex-start;
+  margin-top: -2px;
+}
+
+/* Preferred chores: one line of text, "Bathroom, Dishes, Yard Work", still a list for screen readers. */
+.preferred {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preferred li {
+  display: inline;
+}
+
+.preferred li:not(:last-child)::after {
+  content: ", ";
 }
 
 /* Invite card: Household Created!'s code card, with the share icon in its corner. */

@@ -1,23 +1,28 @@
-// The House tab (SCRUM-74, src/screens/House.tsx). Opening it from the tab bar and opening a
-// housemate's profile are tested through App (src/App.test.tsx).
+// The House tab (SCRUM-74, src/screens/House.tsx) and the dropdown under each housemate
+// (SCRUM-63, HousemateDetails.tsx). Opening the tab from the tab bar, and your profile from
+// "Edit preferences", are tested through App (src/App.test.tsx).
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HouseholdMember } from "../../shared/api.ts";
 import type { ChoreType } from "../../shared/preferences.ts";
 import type { Household } from "../api/households.ts";
+import type { Chore } from "../chores.ts";
 import { ToastProvider } from "../components/Toast.tsx";
 import { POLL_INTERVAL_MS } from "../usePolling.ts";
 import House from "./House.tsx";
+import { joinedDate, preferredChoreLabels, weekSummary } from "./HousemateDetails.tsx";
 
-const { getCurrentHousehold } = vi.hoisted(() => ({ getCurrentHousehold: vi.fn() }));
+const { getCurrentHousehold, listChores } = vi.hoisted(() => ({ getCurrentHousehold: vi.fn(), listChores: vi.fn() }));
 vi.mock("../api/households.ts", () => ({ getCurrentHousehold }));
+vi.mock("../api/chores.ts", () => ({ listChores, completeChore: vi.fn(), undoChore: vi.fn() }));
 
-const member = (userId: string, name: string) => ({
+const member = (userId: string, name: string, choreTypes: ChoreType[] = []): HouseholdMember => ({
   userId,
   name,
   role: "member" as const,
   joinedAt: "2026-10-17T00:00:00.000Z",
-  choreTypes: [] as ChoreType[],
+  choreTypes,
 });
 
 const household: Household = {
@@ -31,13 +36,13 @@ const household: Household = {
 };
 
 function renderHouse() {
-  const onOpenHousemate = vi.fn();
+  const onOpenProfile = vi.fn();
   render(
     <ToastProvider>
-      <House userId="u-ana" onOpenHousemate={onOpenHousemate} />
+      <House userId="u-ana" onOpenProfile={onOpenProfile} />
     </ToastProvider>,
   );
-  return { onOpenHousemate };
+  return { onOpenProfile };
 }
 
 const housemates = () => screen.getByRole("list");
@@ -45,6 +50,8 @@ const housemates = () => screen.getByRole("list");
 beforeEach(() => {
   getCurrentHousehold.mockReset();
   getCurrentHousehold.mockResolvedValue({ ok: true, household });
+  listChores.mockReset();
+  listChores.mockResolvedValue({ ok: true, chores: [] });
 });
 
 afterEach(() => {
@@ -70,12 +77,20 @@ describe("House page", { tags: ["SCRUM-74"] }, () => {
     expect(await screen.findByText("1 member")).toBeInTheDocument();
   });
 
-  it("AC2: selecting a housemate opens their profile", async () => {
-    const { onOpenHousemate } = renderHouse();
+  it("AC2: selecting a housemate drops down their profile, and selecting them again rolls it up", async () => {
+    renderHouse();
+    const sam = await screen.findByRole("button", { name: "Sam Ito" });
+    expect(sam).toHaveAttribute("aria-expanded", "false");
 
-    await userEvent.click(await screen.findByRole("button", { name: "Sam Ito" }));
+    await userEvent.click(sam);
 
-    expect(onOpenHousemate).toHaveBeenCalledWith(member("u-sam", "Sam Ito"));
+    expect(sam).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText("Preferred chores:")).toBeInTheDocument();
+    expect(screen.getByText("This week:")).toBeInTheDocument();
+    expect(screen.getByText("Joined:")).toBeInTheDocument();
+
+    await userEvent.click(sam);
+    expect(sam).toHaveAttribute("aria-expanded", "false");
   });
 
   // Skipped until SCRUM-62 adds the button (AC3's note, README Conflicts row 35). Run it then.
@@ -192,5 +207,172 @@ describe("House page", { tags: ["SCRUM-74"] }, () => {
     expect(within(housemates()).getByRole("button", { name: "Jo Park" })).toBeInTheDocument();
     // The invite card stays open: nothing reloads in front of the user.
     expect(screen.getByRole("region", { name: "Invite code" })).toBeInTheDocument();
+  });
+});
+
+// Thursday, Oct 29 2026; the week is Monday Oct 26 to Sunday Nov 1.
+const NOW = new Date("2026-10-29T12:00:00");
+
+function chore(id: string, assigneeId: string, dueDate: string, completedAt: string | null = null): Chore {
+  return {
+    id,
+    name: id,
+    notes: null,
+    dueDate,
+    assignee: { userId: assigneeId, name: assigneeId },
+    createdBy: null,
+    createdAt: "2026-10-01T12:00:00.000Z",
+    completedAt,
+    completedBy: null,
+  };
+}
+
+const withMembers = (...members: HouseholdMember[]): Household => ({ ...household, members });
+const ana = (choreTypes: ChoreType[] = []) => member("u-ana", "Ana Lopez", choreTypes);
+const sam = (choreTypes: ChoreType[] = []) => member("u-sam", "Sam Ito", choreTypes);
+
+async function openRow(name: string) {
+  await userEvent.click(await screen.findByRole("button", { name }));
+}
+
+describe("Preferred chores on the House tab", { tags: ["SCRUM-63"] }, () => {
+  it("AC1: a housemate's dropdown lists their preferred chores A to Z, view only", async () => {
+    getCurrentHousehold.mockResolvedValue({ ok: true, household: withMembers(ana(), sam(["yard", "bathroom", "dishes"])) });
+    renderHouse();
+
+    await openRow("Sam Ito");
+
+    const list = await screen.findByRole("list", { name: "Sam Ito’s preferred chores" });
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Bathroom", "Dishes", "Yard Work"]);
+    expect(within(list).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /preferences/ })).not.toBeInTheDocument();
+  });
+
+  it("AC2: your own row shows your preferred chores with an \"Edit preferences\" link", async () => {
+    getCurrentHousehold.mockResolvedValue({ ok: true, household: withMembers(ana(["laundry", "cooking"]), sam()) });
+    renderHouse();
+
+    await openRow("Ana Lopez (You)");
+
+    const list = await screen.findByRole("list", { name: "Your preferred chores" });
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Cooking", "Laundry"]);
+    expect(screen.getByRole("button", { name: "Edit preferences" })).toBeInTheDocument();
+  });
+
+  it("AC3: \"Edit preferences\" opens your chore preferences", async () => {
+    getCurrentHousehold.mockResolvedValue({ ok: true, household: withMembers(ana(["laundry"]), sam()) });
+    const { onOpenProfile } = renderHouse();
+
+    await openRow("Ana Lopez (You)");
+    await userEvent.click(await screen.findByRole("button", { name: "Edit preferences" }));
+
+    expect(onOpenProfile).toHaveBeenCalledOnce();
+  });
+
+  it("AC4: a housemate's changed preferences show up without a refresh", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    getCurrentHousehold.mockResolvedValue({ ok: true, household: withMembers(ana(), sam(["yard"])) });
+    renderHouse();
+    await openRow("Sam Ito");
+    await screen.findByText("Yard Work");
+
+    getCurrentHousehold.mockResolvedValue({ ok: true, household: withMembers(ana(), sam(["mopping"])) });
+    await act(() => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS));
+
+    expect(await screen.findByText("Mopping")).toBeInTheDocument();
+    expect(screen.queryByText("Yard Work")).not.toBeInTheDocument();
+  });
+
+  it("AC6: a housemate with none says \"[Name] hasn’t picked any preferred chores yet.\"", async () => {
+    getCurrentHousehold.mockResolvedValue({ ok: true, household: withMembers(ana(), sam()) });
+    renderHouse();
+
+    await openRow("Sam Ito");
+
+    expect(await screen.findByText("Sam Ito hasn’t picked any preferred chores yet.")).toBeInTheDocument();
+  });
+
+  it("AC7: with none of your own, says \"You haven’t picked any preferred chores yet.\" with a \"Set preferences\" link", async () => {
+    getCurrentHousehold.mockResolvedValue({ ok: true, household: withMembers(ana(), sam()) });
+    const { onOpenProfile } = renderHouse();
+
+    await openRow("Ana Lopez (You)");
+
+    expect(await screen.findByText("You haven’t picked any preferred chores yet.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Set preferences" }));
+    expect(onOpenProfile).toHaveBeenCalledOnce();
+  });
+});
+
+describe("A housemate's dropdown", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+  });
+
+  it("shows when they joined, on the phone's calendar, and their name but never their email", async () => {
+    getCurrentHousehold.mockResolvedValue({
+      ok: true,
+      household: withMembers(ana(), { ...sam(), joinedAt: "2026-10-17T15:00:00.000Z" }),
+    });
+    renderHouse();
+
+    await openRow("Sam Ito");
+
+    expect(await screen.findByText("Oct 17, 2026")).toBeInTheDocument();
+    expect(joinedDate("2026-11-19T15:00:00.000Z")).toBe("Nov 19, 2026");
+    expect(screen.queryByText(/@/)).not.toBeInTheDocument();
+  });
+
+  it("sorts preferred chores by their labels", () => {
+    expect(preferredChoreLabels(["trash", "cooking", "bathroom"])).toEqual(["Bathroom", "Cooking", "Trash & recycling"]);
+  });
+
+  it("shows how many of their chores due this week are done, counting only theirs", async () => {
+    listChores.mockResolvedValue({
+      ok: true,
+      chores: [
+        chore("theirs done", "u-sam", "2026-10-27", "2026-10-27T15:00:00.000Z"),
+        chore("theirs late", "u-sam", "2026-10-26", "2026-10-28T15:00:00.000Z"),
+        chore("theirs open", "u-sam", "2026-10-30"),
+        chore("theirs next week", "u-sam", "2026-11-03"),
+        chore("someone else's", "u-ana", "2026-10-29"),
+      ],
+    });
+    renderHouse();
+
+    await openRow("Sam Ito");
+
+    expect(await screen.findByRole("progressbar", { name: "2 of 3 chores done, 1 late" })).toBeInTheDocument();
+    expect(screen.getByText("2 of 3 chores done, 1 late")).toBeInTheDocument();
+    expect(listChores).toHaveBeenCalledWith("2026-10-26");
+  });
+
+  it("loads chores only once a dropdown is open", async () => {
+    renderHouse();
+    await screen.findByRole("button", { name: "Sam Ito" });
+
+    expect(listChores).not.toHaveBeenCalled();
+  });
+
+  it('says "No chores due", without a bar, when nothing of theirs is due this week', async () => {
+    listChores.mockResolvedValue({ ok: true, chores: [chore("someone else's", "u-ana", "2026-10-29")] });
+    renderHouse();
+
+    await openRow("Sam Ito");
+
+    expect(await screen.findByText("No chores due")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(weekSummary({ done: 1, total: 2, late: 0 })).toBe("1 of 2 chores done");
+  });
+
+  it("offers Retry when their chores can't be loaded", async () => {
+    listChores.mockResolvedValueOnce({ ok: false, code: "NETWORK_ERROR" });
+    renderHouse();
+
+    await openRow("Sam Ito");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t load this week’s chores. Please try again.");
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("No chores due")).toBeInTheDocument();
   });
 });

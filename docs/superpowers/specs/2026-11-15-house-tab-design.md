@@ -74,6 +74,9 @@ out of it. Light file in `#6B5547`, dark file in `#BFAF9E` (the muted text color
 
 ### Housemate profile placeholder (`src/screens/HousemateProfile.tsx`)
 
+_Replaced on 2026-11-30 by SCRUM-63: each row drops down that person's profile instead
+(`HousemateDetails.tsx`, README Conflicts row 59)._
+
 In `TabLayout`, House tab selected. `Header` title = the housemate's name (or "You"'s own name),
 a large `Avatar`, and "Profiles are coming soon." Tapping the House tab returns to the House page.
 No Leave button anywhere on these screens (SCRUM-74 AC6: leaving lives on the profile, SCRUM-75).

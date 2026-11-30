@@ -271,14 +271,15 @@ describe("App when signed in", () => {
     expect(await screen.findByRole("heading", { name: "My chore history" })).toBeInTheDocument();
   });
 
-  it("moves between the Chores and House tabs; House returns from a profile to the House page", async () => {
+  it("moves between the Chores and House tabs; Edit preferences opens your profile, and House returns to the House page", async () => {
     getCurrentHousehold.mockResolvedValue({ ok: true, household });
     render(<App />);
     await screen.findByRole("heading", { name: "Maple St House" });
 
     await userEvent.click(screen.getByRole("button", { name: "House" }));
     await userEvent.click(await screen.findByRole("button", { name: "Ana Lopez (You)" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Ana Lopez" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /^(Edit|Set) preferences$/ }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Set chore preferences" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "House" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "Menu" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Back/ })).not.toBeInTheDocument();
@@ -640,7 +641,7 @@ describe("App acceptance criteria", () => {
       expect(rows.map((row) => row.textContent)).toEqual(["ALAna LopezYou", "SISam Ito"]);
     });
 
-    it("AC2: selecting a housemate opens their profile", async () => {
+    it("AC2: selecting a housemate drops down their profile", async () => {
       useSession.mockReturnValue(signedIn);
       getCurrentHousehold.mockResolvedValue({ ok: true, household: housemates });
       render(<App />);
@@ -649,8 +650,10 @@ describe("App acceptance criteria", () => {
 
       await userEvent.click(await screen.findByRole("button", { name: "Sam Ito" }));
 
-      expect(screen.getByRole("heading", { level: 1, name: "Sam Ito" })).toBeInTheDocument();
-      expect(screen.getByText("Profiles are coming soon.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Sam Ito" })).toHaveAttribute("aria-expanded", "true");
+      expect(await screen.findByText("Preferred chores:")).toBeInTheDocument();
+      expect(screen.getByText("This week:")).toBeInTheDocument();
+      expect(screen.getByText("Sam Ito hasn’t picked any preferred chores yet.")).toBeInTheDocument();
     });
   });
 });
