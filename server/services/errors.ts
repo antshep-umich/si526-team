@@ -14,7 +14,8 @@ export type ServiceErrorCode =
   | "DUE_DATE_IN_PAST"
   | "ASSIGNEE_NOT_IN_HOUSEHOLD"
   | "NOT_ASSIGNEE"
-  | "NOT_ALLOWED_TO_EDIT";
+  | "NOT_ALLOWED_TO_EDIT"
+  | "NOMINEE_NOT_AVAILABLE";
 
 export class ServiceError extends Error {
   readonly code: ServiceErrorCode;

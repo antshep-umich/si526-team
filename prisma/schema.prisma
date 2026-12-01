@@ -51,12 +51,19 @@ model Membership {
   weeklyWorkload WeeklyWorkload?
   // SCRUM-75: household notices up to this time have been shown to this member.
   noticesSeenAt  DateTime        @default(now())
+  // SCRUM-62 household manager election: whether housemates can vote for this member, and
+  // the one housemate this member votes for (null = no vote). Votes for someone are cleared
+  // when they turn this off or leave; an account deletion clears them through SetNull.
+  openToNomination Boolean       @default(true)
+  managerVoteForId String?
 
-  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user           User      @relation("MembershipUser", fields: [userId], references: [id], onDelete: Cascade)
+  managerVoteFor User?     @relation("ManagerVote", fields: [managerVoteForId], references: [id], onDelete: SetNull)
   household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@id([userId, householdId])
   @@index([householdId])
+  @@index([managerVoteForId])
 }
 
 // A chore in a household (TECH_SPEC section 5). Status is worked out, not stored:
@@ -104,7 +111,8 @@ model User {
   updatedAt       DateTime    @updatedAt
   sessions        Session[]
   accounts        Account[]
-  membership      Membership? // Membership[] once a user can be in more than one household
+  membership      Membership? @relation("MembershipUser") // Membership[] once a user can be in more than one household
+  managerVotes    Membership[] @relation("ManagerVote")
   choresAssigned  Chore[]     @relation("ChoreAssignee")
   choresCompleted Chore[]     @relation("ChoreCompletedBy")
   choresCreated   Chore[]     @relation("ChoreCreatedBy")

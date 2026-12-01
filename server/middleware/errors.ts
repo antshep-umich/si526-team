@@ -18,6 +18,8 @@ const STATUS_BY_CODE: Record<ServiceErrorCode, HttpStatus> = {
   ACCOUNT_NOT_FOUND: HttpStatus.UNPROCESSABLE_CONTENT,
   DUE_DATE_IN_PAST: HttpStatus.UNPROCESSABLE_CONTENT,
   ASSIGNEE_NOT_IN_HOUSEHOLD: HttpStatus.UNPROCESSABLE_CONTENT,
+  // SCRUM-62: a vote for yourself, or for someone not in your household or not open to nomination.
+  NOMINEE_NOT_AVAILABLE: HttpStatus.UNPROCESSABLE_CONTENT,
   FORBIDDEN: HttpStatus.FORBIDDEN,
   // Only the assignee can mark a chore done or undo it (SCRUM-8).
   NOT_ASSIGNEE: HttpStatus.FORBIDDEN,
