@@ -81,6 +81,13 @@ describe("Who manages chores", { tags: ["SCRUM-105"] }, () => {
     expect(await noticeKinds("ana")).toEqual([]);
   });
 
+  it.each(["owner", "election", "none"])("AC5: in %s, any housemate adds a chore and chooses who does it", async (style) => {
+    await household(style);
+    const res = await as("ben").post("/api/chores", { name: "Mop", assigneeId: "cleo", dueDate: "2026-12-05" });
+    expect(res.status).toBe(201);
+    expect(res.body.assignee).toMatchObject({ userId: "cleo" });
+  });
+
   it("AC11: only the manager sets the assigned method", async () => {
     await household("owner");
     expect((await as("ben").put("/api/households/current/assignment-method", { assignmentMethod: "rotate" })).status).toBe(403);

@@ -136,6 +136,44 @@ describe("Leaving a household", { tags: ["SCRUM-75"] }, () => {
   });
 });
 
+describe("Leaving with a household manager election", { tags: ["SCRUM-75"] }, () => {
+  const ELECTION = "/api/households/current/manager-election";
+
+  it("AC6: when the manager leaves, the next highest nominee is invited", async () => {
+    await household();
+    await as("ben").post(`${ELECTION}/accept`);
+    await as("cleo").put(`${ELECTION}/vote`, { nomineeId: "ben" });
+    await as("ana").put(`${ELECTION}/vote`, { nomineeId: "cleo" });
+
+    await as("ben").delete(LEAVE);
+
+    const res = await as("ana").get("/api/households/current");
+    expect(res.body).toMatchObject({ managerId: null, invitedUserIds: ["cleo"] });
+  });
+
+  it("AC6: when the manager leaves and nobody is nominated, the household has no manager", async () => {
+    await household();
+    await as("ben").post(`${ELECTION}/accept`);
+
+    await as("ben").delete(LEAVE);
+
+    expect((await as("ana").get("/api/households/current")).body).toMatchObject({ managerId: null, invitedUserIds: [] });
+  });
+
+  it("AC7: their vote and any votes for them are cleared", async () => {
+    await household();
+    await as("ben").put(`${ELECTION}/vote`, { nomineeId: "cleo" });
+    await as("ana").put(`${ELECTION}/vote`, { nomineeId: "ben" });
+
+    await as("ben").delete(LEAVE);
+
+    const election = (await as("ana").get(ELECTION)).body;
+    expect(election.myVote).toBeNull();
+    expect(election.nominees.find((n: { userId: string }) => n.userId === "cleo").votes).toBe(0);
+    expect(election.nominees.some((n: { userId: string }) => n.userId === "ben")).toBe(false);
+  });
+});
+
 describe("Leaving: the team's other rules", () => {
   it("an owner who leaves is replaced by the longest-standing member (SCRUM-105)", async () => {
     await household();

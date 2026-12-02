@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseChorePreferences, parseChoreType } from "../../shared/preferences.js";
-import { TEST_PEOPLE, seedTarget, teamToday, testHouseChores, type SeedChore } from "./testHouse.js";
+import { invitedMembers, managerOf } from "../../shared/management.js";
+import { TEST_PEOPLE, seedTarget, teamToday, testHouseChores, testHouseElection, type SeedChore } from "./testHouse.js";
 
 describe("test household seed", () => {
   it("writes to a preview's or production's database, or to the dev database when asked", () => {
@@ -65,5 +66,17 @@ describe("test household seed", () => {
     expect(unassigned).toHaveLength(1);
     expect(unassigned[0]!.completedAt).toBeNull();
     expect(Object.values(TEST_PEOPLE).some((p) => (p.choreTypes as readonly string[]).includes(unassigned[0]!.category!))).toBe(true);
+  });
+
+  it("is an election household that Test_User manages, with every other member's vote (SCRUM-62, SCRUM-105)", () => {
+    const ids = { you: "u-you", first: "u-first", second: "u-second" };
+    const { household, votes } = testHouseElection(ids);
+
+    expect(household).toEqual({ managementStyle: "election", managerId: "u-you" });
+    expect(votes).toEqual({ you: null, first: "u-you", second: "u-you" });
+    // Nobody has more votes than the manager, so nobody is invited.
+    const members = (Object.keys(ids) as (keyof typeof ids)[]).map((p) => ({ userId: ids[p], openToNomination: true, voteFor: votes[p] }));
+    expect(managerOf({ ...household, ownerId: ids.you, electedManagerId: household.managerId })).toBe("u-you");
+    expect(invitedMembers(members, household.managerId)).toEqual([]);
   });
 });

@@ -49,6 +49,21 @@ export type TestPerson = keyof typeof TEST_PEOPLE;
 const PEOPLE = Object.keys(TEST_PEOPLE) as TestPerson[];
 
 /**
+ * The test household's election (SCRUM-62, SCRUM-105; Anthony, 2026-12-02): "Elect a manager",
+ * with Test_User as manager holding every vote (each housemate votes for them; nobody can vote
+ * for themself), so nobody is invited and the manager's view is what you see first.
+ */
+export function testHouseElection(ids: Record<TestPerson, string>): {
+  household: { managementStyle: "election"; managerId: string };
+  votes: Record<TestPerson, string | null>;
+} {
+  return {
+    household: { managementStyle: "election", managerId: ids.you },
+    votes: { you: null, first: ids.you, second: ids.you },
+  };
+}
+
+/**
  * Where this run may write: the database of a Vercel preview or production build, or the
  * dev database when run by hand with --local. Production gets it too so the team can demo
  * the deployed app (Anthony, 2026-11-19); seedTestHouse never touches a household real
@@ -184,12 +199,14 @@ async function ensureAccount(person: TestPerson): Promise<string> {
 
 /**
  * Puts the test household back to its starting state: the three accounts with their chore
- * preferences, Test_User as owner, and today's version of the chores and their history. Safe to run again and again.
+ * preferences, Test_User as owner and elected manager with every vote, and today's version of the chores and their history. Safe to run again and again.
  */
 export async function seedTestHouse(today = teamToday()): Promise<{ inviteCode: string; chores: number }> {
   const ids = {} as Record<TestPerson, string>;
   for (const person of PEOPLE) ids[person] = await ensureAccount(person);
   const chores = testHouseChores(today);
+
+  const election = testHouseElection(ids);
 
   return getPrisma().$transaction(
     async (tx) => {
@@ -204,14 +221,19 @@ export async function seedTestHouse(today = teamToday()): Promise<{ inviteCode: 
           where: { householdId: current.householdId, userId: { notIn: Object.values(ids) } },
         });
         if (others > 0) throw new Error(`${TEST_PEOPLE.you.email} shares a household with other accounts; left it alone.`);
-        household = await tx.household.update({ where: { id: current.householdId }, data: { name: TEST_HOUSE_NAME } });
+        household = await tx.household.update({
+          where: { id: current.householdId },
+          data: { name: TEST_HOUSE_NAME, ...election.household },
+        });
       } else {
-        household = await tx.household.create({ data: { name: TEST_HOUSE_NAME, inviteCode: newInviteCode() } });
+        household = await tx.household.create({
+          data: { name: TEST_HOUSE_NAME, inviteCode: newInviteCode(), ...election.household },
+        });
       }
 
       for (const person of PEOPLE) {
         const { role, choreTypes, weeklyWorkload } = TEST_PEOPLE[person];
-        const data = { householdId: household.id, role, choreTypes: [...choreTypes], weeklyWorkload, noticesSeenAt: new Date(), openToNomination: true, managerVoteForId: null };
+        const data = { householdId: household.id, role, choreTypes: [...choreTypes], weeklyWorkload, noticesSeenAt: new Date(), openToNomination: true, managerVoteForId: election.votes[person] };
         await tx.membership.upsert({ where: { userId: ids[person] }, update: data, create: { userId: ids[person], ...data } });
       }
 

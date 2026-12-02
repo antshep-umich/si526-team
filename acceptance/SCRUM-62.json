@@ -6,7 +6,8 @@
     {
       "id": "AC1",
       "text": "User Action: Opens “Nominate household manager” on their own profile page. Expected System Behavior: A list opens of housemates who are open to nomination. The user selects one, and their vote is saved. Each housemate has one vote and can change it at any time.",
-      "verify": "test"
+      "verify": "test",
+      "note": "Team decision (Anthony, 2026-12-02): there's no “Nominate household manager” button. “Your vote” is one row on the profile that drops down the housemates open to nomination; tapping a whole row moves your vote, and your vote is highlighted (no radio circles)."
     },
     {
       "id": "AC2",
@@ -36,7 +37,8 @@
     {
       "id": "AC7",
       "text": "User Action: The invited housemate clicks “Decline.” Expected System Behavior: With no current manager, the next highest nominee receives the invitation. With a current manager, the current manager keeps the role.",
-      "verify": "test"
+      "verify": "test",
+      "note": "Team decision (Anthony, 2026-12-02): there is no “Decline.” Turning off “Open to nomination” is how an invited housemate says no: it clears the votes for them, so the next nominee is invited. Jira not updated yet."
     },
     {
       "id": "AC8",
@@ -51,22 +53,26 @@
     {
       "id": "AC10",
       "text": "User Action: The household manager opens Chore Details. Expected System Behavior: An “Edit” button opens an “Edit chore” screen with the same fields as “Add chore,” prefilled, including “Assigned to.” Saving updates the chore for all housemates. If the chore was reassigned, the new and previous assignees are notified.",
-      "verify": "test"
+      "verify": "test",
+      "note": "Applies in households with a manager (SCRUM-105): the owner in “Owner manages,” the elected manager in “Elect a manager.” In “No manager” anyone may edit (Anthony, 2026-12-02). The Edit button is the pencil in the chore card's dropdown (SCRUM-7 AC11)."
     },
     {
       "id": "AC11",
       "text": "System state: A housemate who is not the household manager opens Chore Details. Expected System Behavior: No “Edit” button is shown. Any housemate can still add a chore and choose its first assignee (see SCRUM-6).",
-      "verify": "test"
+      "verify": "test",
+      "note": "In “No manager” households anyone may edit (SCRUM-105). This replaces the owner-or-creator rule, and “anyone while it's unassigned” (Anthony, 2026-12-02)."
     },
     {
       "id": "AC12",
       "text": "User Action: The household manager clicks “Step down” in the House tab. Expected System Behavior: They are no longer household manager, and the top remaining nominee receives the invitation.",
-      "verify": "test"
+      "verify": "test",
+      "note": "Stepping down also turns the manager's “Open to nomination” off, so the invitation goes to the top remaining nominee rather than straight back to them (builder's call, 2026-12-02)."
     },
     {
       "id": "AC13",
       "text": "Error Condition: There is no household manager and no nominations. Message: “No Household Manager assigned. Claim role in House tab.”",
-      "verify": "test"
+      "verify": "test",
+      "note": "Shown in the chore card's dropdown, where the Edit pencil would be, while an “Elect a manager” household has no manager (builder's call, 2026-12-02)."
     },
     {
       "id": "AC14",

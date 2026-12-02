@@ -193,7 +193,7 @@ describe("the household manager election", { tags: ["SCRUM-62"] }, () => {
     expect(await messages("dan")).toContain(`manager_invited:${nameOf("dan")}`);
   });
 
-  it("an opt-out that hands the lead on invites the new leader", async () => {
+  it("AC7: an invited housemate says no by turning nomination off, and the next nominee is invited", async () => {
     await household("election");
     await vote("ana", "ben");
     await vote("dan", "ben");
