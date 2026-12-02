@@ -19,7 +19,7 @@ import type * as membershipsModel from "../models/memberships.js";
 import type { Membership, MembershipRole } from "../models/memberships.js";
 import type * as choresModel from "../models/chores.js";
 import type * as noticesModel from "../models/notices.js";
-import type { HouseholdNotice } from "../models/notices.js";
+import type { HouseholdNotice, NoticeInput } from "../models/notices.js";
 
 /** A Chore row as the database stores it. */
 interface ChoreRow {
@@ -85,6 +85,20 @@ export const db = {
     db.memberships.push(row);
     return row;
   },
+  addNotices(householdId: string, notices: readonly NoticeInput[]) {
+    for (const n of notices) {
+      db.notices.push({
+        id: `notice-${db.notices.length + 1}`,
+        householdId,
+        kind: n.kind,
+        personName: n.personName,
+        recipientId: n.recipientId ?? null,
+        actorId: n.actorId ?? null,
+        choreName: n.choreName ?? null,
+        createdAt: db.now(),
+      });
+    }
+  },
   checkCode(inviteCode: string, exceptId?: string) {
     if (db.codeCollisions > 0) {
       db.codeCollisions--;
@@ -111,7 +125,7 @@ export const setChorePreferences: typeof membershipsModel.setChorePreferences = 
 export const createMembership: typeof membershipsModel.createMembership = async ({ userId, householdId, role }) =>
   db.addMembership(userId, householdId, role);
 
-export const removeMembership: typeof membershipsModel.removeMembership = async (userId) => {
+export const removeMembership: typeof membershipsModel.removeMembership = async (userId, after) => {
   const gone = db.memberships.find((m) => m.userId === userId);
   if (!gone) throw new Error("No Membership found");
   const { householdId } = gone;
@@ -131,13 +145,13 @@ export const removeMembership: typeof membershipsModel.removeMembership = async 
   for (const m of db.memberships) {
     if (m.householdId === householdId && m.managerVoteForId === userId) m.managerVoteForId = null;
   }
-  db.notices.push({
-    id: `notice-${db.notices.length + 1}`,
-    householdId,
-    kind: "member_left",
-    personName: nameOf(userId),
-    createdAt: db.now(),
-  });
+  if (after.newOwnerId) {
+    const owner = db.memberships.find((m) => m.userId === after.newOwnerId);
+    if (owner) owner.role = "owner";
+  }
+  const household = db.households.find((h) => h.id === householdId);
+  if (after.clearManager && household?.managerId === userId) household.managerId = null;
+  db.addNotices(householdId, [{ kind: "member_left", personName: nameOf(userId) }, ...after.notices]);
   return { householdDeleted: false };
 };
 
@@ -148,7 +162,7 @@ export const setNoticesSeen: typeof membershipsModel.setNoticesSeen = async (use
   return row;
 };
 
-export const setOpenToNomination: typeof membershipsModel.setOpenToNomination = async (userId, open) => {
+export const setOpenToNomination: typeof membershipsModel.setOpenToNomination = async (userId, open, notices) => {
   const row = db.memberships.find((m) => m.userId === userId);
   if (!row) throw new Error("No Membership found");
   row.openToNomination = open;
@@ -157,25 +171,40 @@ export const setOpenToNomination: typeof membershipsModel.setOpenToNomination = 
       if (m.householdId === row.householdId && m.managerVoteForId === userId) m.managerVoteForId = null;
     }
   }
+  db.addNotices(row.householdId, notices);
   return row;
 };
 
-export const setManagerVote: typeof membershipsModel.setManagerVote = async (userId, householdId, nomineeId) => {
+export const setManagerVote: typeof membershipsModel.setManagerVote = async (userId, householdId, nomineeId, notices) => {
   if (nomineeId !== null && !db.memberships.some((m) => m.userId === nomineeId && m.householdId === householdId && m.openToNomination)) {
     return false;
   }
   const row = db.memberships.find((m) => m.userId === userId);
   if (!row) throw new Error("No Membership found");
   row.managerVoteForId = nomineeId;
+  db.addNotices(householdId, notices);
   return true;
 };
 
 // models/notices.ts
 
-export const findNoticesAfter: typeof noticesModel.findNoticesAfter = async (householdId, after) =>
+export const findNoticesFor: typeof noticesModel.findNoticesFor = async (householdId, userId, after) =>
   db.notices
-    .filter((n) => n.householdId === householdId && n.createdAt > after)
+    .filter(
+      (n) =>
+        n.householdId === householdId &&
+        n.createdAt > after &&
+        (n.recipientId === userId || (n.recipientId === null && n.actorId !== userId)),
+    )
     .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+
+export const createNotices: typeof noticesModel.createNotices = async (householdId, notices) => {
+  db.addNotices(householdId, notices);
+};
+
+export const writeNotices: typeof noticesModel.writeNotices = async (_db, householdId, notices) => {
+  db.addNotices(householdId, notices);
+};
 
 // models/households.ts
 
@@ -200,6 +229,7 @@ export const createHouseholdWithOwner: typeof householdsModel.createHouseholdWit
   name,
   inviteCode,
   ownerId,
+  managementStyle,
 }) => {
   if (db.memberships.some((m) => m.userId === ownerId)) throw new UniqueConflictError();
   db.checkCode(inviteCode);
@@ -209,6 +239,8 @@ export const createHouseholdWithOwner: typeof householdsModel.createHouseholdWit
     inviteCode,
     createdAt: db.now(),
     assignmentMethod: null,
+    managementStyle,
+    managerId: null,
   };
   db.households.push(row);
   db.addMembership(ownerId, row.id, "owner");
@@ -228,6 +260,28 @@ export const setAssignmentMethod: typeof householdsModel.setAssignmentMethod = a
   if (!row) throw new Error("No Household found");
   row.assignmentMethod = assignmentMethod;
   return row;
+};
+
+export const setManagementStyle: typeof householdsModel.setManagementStyle = async (householdId, managementStyle, notices) => {
+  const row = db.households.find((h) => h.id === householdId);
+  if (!row) throw new Error("No Household found");
+  row.managementStyle = managementStyle;
+  row.managerId = null;
+  db.addNotices(householdId, notices);
+  return row;
+};
+
+export const setElectedManager: typeof householdsModel.setElectedManager = async (
+  householdId,
+  expectedManagerId,
+  managerId,
+  notices,
+) => {
+  const row = db.households.find((h) => h.id === householdId);
+  if (!row || row.managementStyle !== "election" || row.managerId !== expectedManagerId) return false;
+  row.managerId = managerId;
+  db.addNotices(householdId, notices);
+  return true;
 };
 
 export const checkHouseholdTable: typeof householdsModel.checkHouseholdTable = async () => {};
