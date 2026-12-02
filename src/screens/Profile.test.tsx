@@ -13,8 +13,10 @@ const {
   saveAssignmentMethod,
   getCurrentHousehold,
   leaveHousehold,
+  saveManagementStyle,
   showToast,
 } = vi.hoisted(() => ({
+    saveManagementStyle: vi.fn(),
     useSession: vi.fn(),
     updateUser: vi.fn(),
     getChorePreferences: vi.fn(),
@@ -26,10 +28,10 @@ const {
   }));
 vi.mock("../auth.ts", () => ({ authClient: { useSession, updateUser } }));
 vi.mock("../api/preferences.ts", () => ({ getChorePreferences, saveChorePreferences, saveAssignmentMethod }));
-vi.mock("../api/households.ts", () => ({ getCurrentHousehold, leaveHousehold }));
+vi.mock("../api/households.ts", () => ({ getCurrentHousehold, leaveHousehold, saveManagementStyle }));
 vi.mock("../components/Toast.tsx", () => ({ useToast: () => showToast }));
 // SCRUM-62's section has its own tests (ManagerNominationSection.test.tsx).
-vi.mock("./ManagerNominationSection.tsx", () => ({ default: () => null }));
+vi.mock("./ManagerNominationSection.tsx", () => ({ default: () => <p>The household manager election</p> }));
 
 const household: Household = {
   id: "h1",
@@ -38,8 +40,9 @@ const household: Household = {
   createdAt: "2026-10-17T00:00:00.000Z",
   role: "owner",
   assignmentMethod: null,
-  managementStyle: "none",
-  managerId: null,
+  // Sarah owns the household and manages its chores.
+  managementStyle: "owner",
+  managerId: "u-sarah",
   invitedUserIds: [],
   members: [
     { userId: "u-sarah", name: "Sarah Cameron", role: "owner", joinedAt: "2026-10-17T00:00:00.000Z", choreTypes: [] },
@@ -233,17 +236,6 @@ describe("Set household manager preferences", { tags: ["SCRUM-72"] }, () => {
     expect(method("Manager assigns")).toBeChecked();
     expect(saveAssignmentMethod).not.toHaveBeenCalled();
   });
-
-  it("members who aren't the owner can see the method but not change it", () => {
-    renderProfile({ role: "member", assignmentMethod: "rotate" });
-    const managerSection = section("Set household manager preferences");
-
-    expect(method("Rotate evenly")).toBeChecked();
-    expect(method("Match preferences")).toBeDisabled();
-    expect(within(managerSection).queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
-    expect(within(managerSection).getByText("Only the household owner can change this.")).toBeInTheDocument();
-    expect(screen.getByText("Household Member")).toBeInTheDocument();
-  });
 });
 
 // SCRUM-61 uses Set chore preferences' chore types as the chores to prefer (team decision,
@@ -355,5 +347,89 @@ describe("Leaving the household", { tags: ["SCRUM-75"] }, () => {
 
     expect(within(confirmation()).getByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
     expect(onLeft).not.toHaveBeenCalled();
+  });
+});
+
+describe("Profile information, laid out", () => {
+  it("puts Edit Profile beside Name and Email, after them", () => {
+    renderProfile();
+    const info = section("Profile Information");
+    const email = within(info).getByText("sarah.cameron@gmail.com");
+    const edit = within(info).getByRole("button", { name: "Edit Profile" });
+
+    expect(email.compareDocumentPosition(edit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("names the household manager's role", () => {
+    renderProfile();
+    expect(screen.getByText("Household Owner · Household manager")).toBeInTheDocument();
+  });
+});
+
+describe("Who manages chores, on the profile", { tags: ["SCRUM-105"] }, () => {
+  const style = (name: string) => within(section("Who manages chores")).getByRole("radio", { name });
+
+  it("AC6: shows the household's choice; the owner can change it", () => {
+    renderProfile({ managementStyle: "election", managerId: null });
+
+    expect(style("Elect a manager")).toHaveAttribute("aria-checked", "true");
+    expect(style("No manager")).toBeEnabled();
+    expect(within(section("Who manages chores")).getByRole("button", { name: "Save" })).toBeInTheDocument();
+  });
+
+  it("AC6: other housemates see it read only", () => {
+    renderProfile({ role: "member", managementStyle: "none", managerId: null });
+
+    expect(style("No manager")).toHaveAttribute("aria-checked", "true");
+    expect(style("Owner manages")).toBeDisabled();
+    expect(within(section("Who manages chores")).queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(within(section("Who manages chores")).getByText("Only the household owner can change this.")).toBeInTheDocument();
+  });
+
+  it("AC7: the owner saves a new choice and sees \"Household preferences saved.\"", async () => {
+    const updated = { ...household, managementStyle: "none" as const, managerId: null };
+    saveManagementStyle.mockResolvedValue({ ok: true, household: updated });
+    const { onHouseholdChange } = renderProfile();
+
+    await userEvent.click(style("No manager"));
+    await userEvent.click(within(section("Who manages chores")).getByRole("button", { name: "Save" }));
+
+    expect(saveManagementStyle).toHaveBeenCalledWith("none");
+    expect(onHouseholdChange).toHaveBeenCalledWith(updated);
+    expect(showToast).toHaveBeenCalledWith("Household preferences saved.");
+  });
+
+  it("AC14: a failed save says \"Changes not saved. Please try again.\" and keeps the previous choice", async () => {
+    saveManagementStyle.mockResolvedValue({ ok: false, code: "NETWORK_ERROR" });
+    renderProfile();
+
+    await userEvent.click(style("No manager"));
+    await userEvent.click(within(section("Who manages chores")).getByRole("button", { name: "Save" }));
+
+    expect(within(section("Who manages chores")).getByRole("alert")).toHaveTextContent(NOT_SAVED);
+    await userEvent.click(within(section("Who manages chores")).getByRole("button", { name: "Cancel" }));
+    expect(style("Owner manages")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("AC11: only the household manager sees Set household manager preferences", () => {
+    renderProfile({ managementStyle: "election", managerId: "u-ben" });
+    expect(screen.queryByRole("region", { name: "Set household manager preferences" })).not.toBeInTheDocument();
+  });
+
+  it("AC2: in Owner manages, the owner sets the assigned method and nobody votes", () => {
+    renderProfile();
+    expect(section("Set household manager preferences")).toBeInTheDocument();
+    expect(screen.queryByText("The household manager election")).not.toBeInTheDocument();
+  });
+
+  it("AC3: in Elect a manager, the profile has the election", () => {
+    renderProfile({ managementStyle: "election", managerId: null });
+    expect(screen.getByText("The household manager election")).toBeInTheDocument();
+  });
+
+  it("AC4: in No manager, neither the election nor the assigned method", () => {
+    renderProfile({ managementStyle: "none", managerId: null });
+    expect(screen.queryByText("The household manager election")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Set household manager preferences" })).not.toBeInTheDocument();
   });
 });

@@ -1,15 +1,28 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { getManagerElection, setOpenToNomination, voteForManager, type ManagerElection } from "../api/managerElection.ts";
+import { getCurrentHousehold, type Household } from "../api/households.ts";
+import {
+  becomeManager,
+  getManagerElection,
+  setOpenToNomination,
+  voteForManager,
+  type ManagerElection,
+} from "../api/managerElection.ts";
+import Avatar from "../components/Avatar.tsx";
 import Button from "../components/Button.tsx";
+import Chip from "../components/Chip.tsx";
 import Collapse from "../components/Collapse.tsx";
+import ThemedIcon from "../components/ThemedIcon.tsx";
 import { usePolling } from "../usePolling.ts";
+import ballot from "./ManagerNominationSection.module.css";
 import styles from "./Profile.module.css";
 import { FormError } from "./Screen.tsx";
 
-// SCRUM-62 Household chore manager election, on your profile: "Open to nomination" (AC2)
-// and "Nominate household manager" (AC1), a list of the housemates open to nomination with
-// their votes, where tapping one saves your vote. Not in Figma yet (placeholder): a switch
-// and the profile's choice buttons. Inviting the leader to become manager comes later.
+// SCRUM-62 Household chore manager election, on your profile, in "Elect a manager" households
+// (SCRUM-105). Top to bottom: your role, if any (the invitation with "Become household
+// manager", AC3, AC9, and no Decline: turning nomination off is how you say no, Anthony,
+// 2026-12-02; or that you're the manager); "Your vote", one row that drops down the ballot
+// (AC1), where tapping a whole row moves your vote; then "Open to nomination" (AC2). Not in
+// Figma yet (placeholder, mockup chosen by Anthony 2026-12-02).
 
 /** The story's words for a vote or setting that didn't save (AC15). */
 export const NOMINATION_FAILED = "Something went wrong. Please try again.";
@@ -17,13 +30,17 @@ export const NOMINATION_FAILED = "Something went wrong. Please try again.";
 type Props = {
   /** The signed-in user, left out of the list: you nominate housemates. */
   userId: string;
+  /** For the invitation: "Do you want to manage [Household]'s chores?" */
+  householdName: string;
+  /** After becoming manager, so the rest of the app sees it. */
+  onHouseholdChange: (household: Household) => void;
 };
 
 type Loaded = { status: "loading" } | { status: "failed" } | { status: "ready"; election: ManagerElection };
 
 const votesLabel = (votes: number) => (votes === 1 ? "1 vote" : `${votes} votes`);
 
-export default function ManagerNominationSection({ userId }: Props) {
+export default function ManagerNominationSection({ userId, householdName, onHouseholdChange }: Props) {
   const id = useId();
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
@@ -53,7 +70,8 @@ export default function ManagerNominationSection({ userId }: Props) {
     });
   }, loaded.status === "ready");
 
-  async function save(write: () => ReturnType<typeof voteForManager>) {
+  /** Saves a change; true when it saved. */
+  async function save(write: () => ReturnType<typeof voteForManager>): Promise<boolean> {
     writes.current++;
     setSaving(true);
     setError(null);
@@ -64,14 +82,24 @@ export default function ManagerNominationSection({ userId }: Props) {
       // Someone may have opted out in the meantime: show the list as it is now.
       const fresh = await getManagerElection();
       if (fresh.ok) setLoaded({ status: "ready", election: fresh.election });
-      return;
+      return false;
     }
     setLoaded({ status: "ready", election: result.election });
+    return true;
   }
 
   const election = loaded.status === "ready" ? loaded.election : null;
   const housemates = election?.nominees.filter((n) => n.userId !== userId) ?? [];
   const myVotes = election?.nominees.find((n) => n.userId === userId)?.votes ?? 0;
+  const myChoice = election?.nominees.find((n) => n.userId === election.myVote) ?? null;
+  const invited = election?.invitedUserIds.includes(userId) ?? false;
+
+  /** "Become household manager" (AC6, AC9); the household changes, so App reloads it. */
+  async function become() {
+    if (!(await save(becomeManager))) return;
+    const fresh = await getCurrentHousehold();
+    if (fresh.ok) onHouseholdChange(fresh.household);
+  }
 
   return (
     <section className={styles.section} aria-labelledby={`${id}-heading`}>
@@ -106,6 +134,82 @@ export default function ManagerNominationSection({ userId }: Props) {
       )}
       {election && (
         <>
+          {election.managerId === userId ? (
+            <div className={ballot.card}>
+              <p className={ballot.cardTitle}>
+                You <Chip tone="success">Household manager</Chip>
+              </p>
+              <p className={ballot.cardText}>You can step down from the House tab.</p>
+            </div>
+          ) : (
+            (invited || election.managerId === null) && (
+              <div className={ballot.card}>
+                <p className={ballot.cardTitle}>{invited ? "You have the most votes" : "No Household Manager assigned"}</p>
+                {invited && (
+                  <p className={ballot.cardText}>
+                    Your housemates voted for you. Do you want to manage {householdName}'s chores?
+                  </p>
+                )}
+                <Button fullWidth onClick={become} disabled={saving}>
+                  Become household manager
+                </Button>
+                {invited && <p className={ballot.hint}>Not interested? Turn off Open to nomination below.</p>}
+              </div>
+            )
+          )}
+
+          <div className={ballot.ballot}>
+            <button
+              type="button"
+              className={ballot.voteRow}
+              aria-expanded={listOpen}
+              aria-controls={`${id}-nominees`}
+              onClick={() => setListOpen((open) => !open)}
+            >
+              <span className={ballot.voteText}>
+                <span className={ballot.voteLabel}>Your vote</span>
+                <span className={ballot.voteName}>{myChoice?.name ?? "No vote yet"}</span>
+              </span>
+              <ThemedIcon name="chevronDown" className={`${ballot.chevron} ${listOpen ? ballot.up : ""}`} />
+            </button>
+            <Collapse open={listOpen} id={`${id}-nominees`}>
+              {housemates.length === 0 ? (
+                // Not in Figma yet (placeholder copy).
+                <p className={ballot.empty}>No housemates are open to nomination yet.</p>
+              ) : (
+                <div className={ballot.list} role="radiogroup" aria-label="Housemates open to nomination">
+                  {housemates.map((nominee) => {
+                    const chosen = election.myVote === nominee.userId;
+                    return (
+                      <button
+                        key={nominee.userId}
+                        type="button"
+                        role="radio"
+                        aria-checked={chosen}
+                        aria-label={nominee.name}
+                        aria-describedby={`${id}-votes-${nominee.userId}`}
+                        disabled={saving}
+                        className={`${ballot.nominee} ${chosen ? ballot.chosen : ""}`}
+                        onClick={() => {
+                          if (!chosen) void save(() => voteForManager(nominee.userId));
+                        }}
+                      >
+                        <Avatar name={nominee.name} />
+                        <span className={ballot.nomineeText}>
+                          <span className={ballot.nomineeName}>{nominee.name}</span>
+                          <span className={ballot.nomineeVotes}>
+                            <span id={`${id}-votes-${nominee.userId}`}>{votesLabel(nominee.votes)}</span>
+                            {chosen && " · Your vote"}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </Collapse>
+          </div>
+
           <button
             type="button"
             role="switch"
@@ -130,49 +234,6 @@ export default function ManagerNominationSection({ userId }: Props) {
               <span className={styles.switchThumb} />
             </span>
           </button>
-
-          <div>
-            <Button
-              variant="outline"
-              aria-expanded={listOpen}
-              aria-controls={`${id}-nominees`}
-              onClick={() => setListOpen((open) => !open)}
-            >
-              Nominate household manager
-            </Button>
-          </div>
-          <Collapse open={listOpen} id={`${id}-nominees`}>
-            {housemates.length === 0 ? (
-              // Not in Figma yet (placeholder copy).
-              <p className={styles.message}>No housemates are open to nomination yet.</p>
-            ) : (
-              <div className={styles.methods} role="radiogroup" aria-label="Housemates open to nomination">
-                {housemates.map((nominee) => {
-                  const chosen = election.myVote === nominee.userId;
-                  return (
-                    <button
-                      key={nominee.userId}
-                      type="button"
-                      role="radio"
-                      aria-checked={chosen}
-                      aria-label={nominee.name}
-                      aria-describedby={`${id}-votes-${nominee.userId}`}
-                      disabled={saving}
-                      className={`${styles.option} ${styles.methodOption} ${chosen ? styles.selected : ""}`}
-                      onClick={() => {
-                        if (!chosen) void save(() => voteForManager(nominee.userId));
-                      }}
-                    >
-                      <span className={styles.methodName}>{nominee.name}</span>
-                      <span id={`${id}-votes-${nominee.userId}`} className={styles.methodDescription}>
-                        {votesLabel(nominee.votes)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </Collapse>
           <FormError message={error} />
         </>
       )}

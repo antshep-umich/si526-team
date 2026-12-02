@@ -20,16 +20,19 @@ import { useToast } from "../components/Toast.tsx";
 import AppearanceSection from "./AppearanceSection.tsx";
 import Header from "./Header.tsx";
 import LeaveHouseholdSection from "./LeaveHouseholdSection.tsx";
+import ManagementStyleSection, { NOT_SAVED } from "./ManagementStyleSection.tsx";
 import ManagerNominationSection from "./ManagerNominationSection.tsx";
+import OptionCards from "../components/OptionCards.tsx";
 import styles from "./Profile.module.css";
 import { FormError } from "./Screen.tsx";
 
-// Your profile (Jira SCRUM-72 User profile page; Figma "User Profile", 637:197): your
-// name and email, your chore preferences, nominating a household manager (SCRUM-62), how the household assigns chores, light or
-// dark mode, and leaving the household (SCRUM-75). Opened from the header menu. Each section saves on its own, with its own Save and Cancel.
+// Your profile (Jira SCRUM-72 User profile page; Figma "User Profile", 637:197): your name and
+// email, your chore preferences, the household manager election (SCRUM-62, only when the
+// household elects one), how the household assigns chores (the manager only), who manages
+// chores (SCRUM-105), light or dark mode, and leaving the household (SCRUM-75). Opened from the
+// header menu. Each section saves on its own, with its own Save and Cancel.
 
-/** The story's words for any failed save. */
-export const NOT_SAVED = "Changes not saved. Please try again.";
+export { NOT_SAVED } from "./ManagementStyleSection.tsx";
 
 type ProfileProps = {
   household: Household;
@@ -43,23 +46,24 @@ type Props = ProfileProps & {
 };
 
 export default function Profile({ household, onHouseholdChange, onLeft }: Props) {
+  const { data: session } = authClient.useSession();
+  const userId = session?.user.id ?? null;
   return (
     <main className={styles.page}>
       <Header title={household.name} />
       <ProfileInformation household={household} onHouseholdChange={onHouseholdChange} />
       <ChorePreferencesSection />
-      <NominationFor />
-      <ManagerPreferencesSection household={household} onHouseholdChange={onHouseholdChange} />
+      {userId && household.managementStyle === "election" && (
+        <ManagerNominationSection userId={userId} householdName={household.name} onHouseholdChange={onHouseholdChange} />
+      )}
+      {userId && household.managerId === userId && (
+        <ManagerPreferencesSection household={household} onHouseholdChange={onHouseholdChange} />
+      )}
+      <ManagementStyleSection household={household} onHouseholdChange={onHouseholdChange} />
       <AppearanceSection />
       <LeaveHouseholdSection household={household} onLeft={onLeft} />
     </main>
   );
-}
-
-/** SCRUM-62 nominations, once the session says who "you" are. */
-function NominationFor() {
-  const { data: session } = authClient.useSession();
-  return session?.user ? <ManagerNominationSection userId={session.user.id} /> : null;
 }
 
 function ProfileInformation({ household, onHouseholdChange }: ProfileProps) {
@@ -120,7 +124,10 @@ function ProfileInformation({ household, onHouseholdChange }: ProfileProps) {
           <h2 id="profile-heading" className={styles.identityTitle}>
             Profile Information
           </h2>
-          <p className={styles.role}>{household.role === "owner" ? "Household Owner" : "Household Member"}</p>
+          <p className={styles.role}>
+            {household.role === "owner" ? "Household Owner" : "Household Member"}
+            {household.managerId === user.id && " · Household manager"}
+          </p>
         </div>
       </div>
 
@@ -150,12 +157,8 @@ function ProfileInformation({ household, onHouseholdChange }: ProfileProps) {
           </div>
         </form>
       ) : (
-        <>
-          <div>
-            <Button variant="outline" onClick={startEditing}>
-              Edit Profile
-            </Button>
-          </div>
+        // Edit Profile at the top right of Name and Email (Anthony, 2026-12-02), not a row of its own.
+        <div className={styles.detailsRow}>
           <dl className={styles.details}>
             <div>
               <dt className={styles.label}>Name</dt>
@@ -166,7 +169,10 @@ function ProfileInformation({ household, onHouseholdChange }: ProfileProps) {
               <dd className={styles.value}>{user.email}</dd>
             </div>
           </dl>
-        </>
+          <Button variant="outline" onClick={startEditing}>
+            Edit Profile
+          </Button>
+        </div>
       )}
     </section>
   );
@@ -293,12 +299,12 @@ function ChorePreferencesSection() {
   );
 }
 
+/** SCRUM-72 "Set household manager preferences": the Assigned method, for the household manager only (SCRUM-105 AC11). */
 function ManagerPreferencesSection({ household, onHouseholdChange }: ProfileProps) {
   const showToast = useToast();
   const [method, setMethod] = useState<AssignmentMethod | null>(household.assignmentMethod);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const isOwner = household.role === "owner";
 
   // Another device (or the polling household) may change it; show what's saved.
   useEffect(() => setMethod(household.assignmentMethod), [household.assignmentMethod]);
@@ -323,51 +329,22 @@ function ManagerPreferencesSection({ household, onHouseholdChange }: ProfileProp
         </h2>
         <p className={styles.intro}>Control how household chores are assigned and managed.</p>
       </div>
-      <div className={styles.methods} role="radiogroup" aria-labelledby="assigned-method-label">
-        <p id="assigned-method-label" className={styles.label}>
-          Assigned method
-        </p>
-        {ASSIGNMENT_METHODS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="radio"
-            aria-checked={method === option.id}
-            disabled={!isOwner}
-            className={`${styles.option} ${styles.methodOption} ${method === option.id ? styles.selected : ""}`}
-            onClick={() => setMethod(option.id)}
-            aria-label={option.label}
-            aria-describedby={`method-${option.id}`}
-          >
-            <span className={styles.methodName}>{option.label}</span>
-            <span id={`method-${option.id}`} className={styles.methodDescription}>
-              {option.description}
-            </span>
-          </button>
-        ))}
+      <OptionCards label="Assigned method" options={ASSIGNMENT_METHODS} value={method} onChange={setMethod} />
+      <FormError message={error} />
+      <div className={styles.buttons}>
+        <Button onClick={save} disabled={saving || !method}>
+          {saving ? "Saving…" : "Save"}
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => {
+            setMethod(household.assignmentMethod);
+            setError(null);
+          }}
+        >
+          Cancel
+        </Button>
       </div>
-      {isOwner ? (
-        <>
-          <FormError message={error} />
-          <div className={styles.buttons}>
-            <Button onClick={save} disabled={saving || !method}>
-              {saving ? "Saving…" : "Save"}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setMethod(household.assignmentMethod);
-                setError(null);
-              }}
-            >
-              Cancel
-            </Button>
-          </div>
-        </>
-      ) : (
-        // Team decision (README Conflicts): only the owner changes this; others can see it.
-        <p className={styles.message}>Only the household owner can change this.</p>
-      )}
     </section>
   );
 }
