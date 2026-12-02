@@ -17,6 +17,8 @@ export type ChoreCardPanel = {
   rows: [string, string][];
   /** Opens Edit chore. Only for people who may edit the chore (canEditChore). */
   onEdit?: () => void;
+  /** Said where the pencil would be when nobody may edit yet (SCRUM-62 AC13). */
+  editNote?: string;
   /** Opens the chore's history (SCRUM-45). */
   onViewHistory?: () => void;
 };
@@ -109,6 +111,7 @@ export default function ChoreCard({ name, details, status, onToggle, busy = fals
           <DetailsPanel
             rows={panel.rows}
             edit={panel.onEdit && { label: `Edit ${name}`, onClick: panel.onEdit }}
+            note={panel.editNote}
             link={
               panel.onViewHistory && (
                 <DetailsLink onClick={panel.onViewHistory} aria-label={`View history for ${name}`}>

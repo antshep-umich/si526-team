@@ -116,7 +116,6 @@ describe("Edit chore", () => {
   });
 
   it.each([
-    ["NOT_ALLOWED_TO_EDIT", "Only the household owner or the person who added this chore can edit it."],
     ["CHORE_NOT_FOUND", "Chore no longer available."],
     ["NETWORK_ERROR", "Couldn't save this chore. Please try again."],
   ])("says why it couldn't save (%s)", async (code, message) => {
@@ -126,6 +125,16 @@ describe("Edit chore", () => {
     await save();
 
     expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("AC15: an edit refused because you're no longer allowed says something went wrong", { tags: ["SCRUM-62"] }, async () => {
+    editChore.mockResolvedValue({ ok: false, code: "NOT_ALLOWED_TO_EDIT" });
+    const { onSaved } = renderEditChore();
+
+    await save();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong. Please try again.");
     expect(onSaved).not.toHaveBeenCalled();
   });
 

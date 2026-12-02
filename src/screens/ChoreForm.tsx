@@ -125,10 +125,9 @@ export default function ChoreForm({ household: initialHousehold, userId, chore, 
     if (result.code === "ASSIGNEE_NOT_IN_HOUSEHOLD") {
       return setErrors({ assignee: "That person isn't in your household any more. Choose someone else." });
     }
-    // Not designed yet (placeholders): someone else changed who may edit, or deleted the chore.
-    if (result.code === "NOT_ALLOWED_TO_EDIT") {
-      return setSaveError("Only the household owner or the person who added this chore can edit it.");
-    }
+    // Not designed yet (placeholders): someone else changed who may edit (SCRUM-62 AC15's
+    // words), or deleted the chore.
+    if (result.code === "NOT_ALLOWED_TO_EDIT") return setSaveError("Something went wrong. Please try again.");
     if (result.code === "CHORE_NOT_FOUND") return setSaveError("Chore no longer available.");
     setSaveError(SAVE_FAILED);
   }

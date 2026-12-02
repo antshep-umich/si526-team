@@ -4,8 +4,9 @@ import type { ChoreResponse } from "../../shared/chores.ts";
 import ChoreForm from "./ChoreForm.tsx";
 
 // Edit chore (Figma "Home - Edit chore", 635:616), opened from the pencil in a chore's
-// dropdown on Home (SCRUM-7 AC11). The same form as Add chore, filled in. Only the
-// household owner or the chore's creator get here (canEditChore); the API checks too.
+// dropdown on Home (SCRUM-7 AC11). The same form as Add chore, filled in. Only the household
+// manager, or anyone with no manager, gets here (canEditChore, SCRUM-62, SCRUM-105); the API
+// checks too.
 
 type EditChoreProps = {
   household: Household;

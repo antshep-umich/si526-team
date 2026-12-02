@@ -15,9 +15,11 @@ type DetailsPanelProps = {
   edit?: { label: string; onClick: () => void };
   /** A link under the rows, such as "View history". */
   link?: ReactNode;
+  /** A muted line under the rows, such as why there's no pencil (SCRUM-62 AC13). */
+  note?: string;
 };
 
-export default function DetailsPanel({ rows, edit, link }: DetailsPanelProps) {
+export default function DetailsPanel({ rows, edit, link, note }: DetailsPanelProps) {
   return (
     <div className={`${styles.panel} ${edit ? styles.withEdit : ""}`}>
       <dl className={styles.facts}>
@@ -33,6 +35,7 @@ export default function DetailsPanel({ rows, edit, link }: DetailsPanelProps) {
           <ThemedIcon name="pencil" />
         </button>
       )}
+      {note && <p className={styles.note}>{note}</p>}
       {link}
     </div>
   );

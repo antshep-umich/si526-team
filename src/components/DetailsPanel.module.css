@@ -61,6 +61,12 @@
   outline-offset: -2px;
 }
 
+/* Not in Figma yet: why there's no pencil (SCRUM-62 AC13's message). */
+.note {
+  font: var(--type-meta);
+  color: var(--color-text-muted);
+}
+
 /* Not in Figma yet: View history, moved here from the card's row (Anthony, 2026-11-19). */
 .link {
   margin: -6px 0 -4px -6px;
