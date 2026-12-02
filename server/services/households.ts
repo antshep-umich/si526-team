@@ -1,4 +1,5 @@
 import { HOUSEHOLD_NAME_MAX_LENGTH, normalizeInviteCode, parseHouseholdName } from "../../shared/api.js";
+import { parseManagementStyle } from "../../shared/management.js";
 import { UniqueConflictError } from "../models/errors.js";
 import {
   createHouseholdWithOwner,
@@ -8,8 +9,10 @@ import {
   type HouseholdWithMembers,
 } from "../models/households.js";
 import { createMembership, findMembershipByUser, removeMembership, type Membership } from "../models/memberships.js";
+import type { NoticeInput } from "../models/notices.js";
 import { ServiceError } from "./errors.js";
 import { newInviteCode } from "./inviteCode.js";
+import { householdRules, invitationNotices, nameIn, type RulesInput } from "./management.js";
 
 // Household rules (TECH_SPEC sections 5 and 6): one household per user, the
 // creator is its owner, people join with an invite code, only the owner can
@@ -33,8 +36,8 @@ export function getHousehold(householdId: string): Promise<HouseholdWithMembers>
   return findHouseholdWithMembers(householdId);
 }
 
-/** Creates a household with `userId` as its owner. */
-export async function createHousehold(userId: string, name: string): Promise<HouseholdWithMembers> {
+/** Creates a household with `userId` as its owner, managed as `managementStyle` says (SCRUM-105). */
+export async function createHousehold(userId: string, name: string, managementStyle: unknown): Promise<HouseholdWithMembers> {
   const cleanName = parseHouseholdName(name);
   if (!cleanName) {
     throw new ServiceError(
@@ -42,11 +45,18 @@ export async function createHousehold(userId: string, name: string): Promise<Hou
       `Household name must be 1 to ${HOUSEHOLD_NAME_MAX_LENGTH} characters`,
     );
   }
+  const style = parseManagementStyle(managementStyle);
+  if (!style) throw new ServiceError("VALIDATION_ERROR", "Choose who manages chores.");
   if (await findMembership(userId)) throw alreadyInHousehold();
 
   for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
     try {
-      const household = await createHouseholdWithOwner({ name: cleanName, inviteCode: newInviteCode(), ownerId: userId });
+      const household = await createHouseholdWithOwner({
+        name: cleanName,
+        inviteCode: newInviteCode(),
+        ownerId: userId,
+        managementStyle: style,
+      });
       return await getHousehold(household.id);
     } catch (err) {
       if (!(err instanceof UniqueConflictError)) throw err;
@@ -109,10 +119,31 @@ export async function regenerateInviteCode(membership: Membership): Promise<Hous
 /**
  * Leaves the household (SCRUM-75). The member's open chores there become unassigned, done
  * ones keep their name, and housemates are told. The last member's leaving deletes the
- * household and its chores. An owner who leaves isn't replaced: the household carries on
- * without one (Anthony, 2026-11-22; TECH_SPEC section 11). They can rejoin with an invite
- * code, as a new member.
+ * household and its chores. An owner who leaves is replaced by the longest-standing member,
+ * who in "Owner manages" also becomes manager (SCRUM-105 AC12, Anthony, 2026-12-02). An
+ * elected manager who leaves leaves none, and the next nominee is invited (SCRUM-62 AC14).
+ * They can rejoin with an invite code, as a new member.
  */
 export async function leaveHousehold(membership: Membership): Promise<{ householdDeleted: boolean }> {
-  return removeMembership(membership.userId);
+  const me = membership.userId;
+  const household = await findHouseholdWithMembers(membership.householdId);
+  const others = household.memberships.filter((m) => m.userId !== me);
+  const newOwnerId = membership.role === "owner" ? (others[0]?.userId ?? null) : null;
+  const clearManager = household.managementStyle === "election" && household.managerId === me;
+  const after: RulesInput = {
+    ...household,
+    managerId: clearManager ? null : household.managerId,
+    memberships: others.map((m) => ({
+      ...m,
+      role: m.userId === newOwnerId ? "owner" : m.role,
+      managerVoteForId: m.managerVoteForId === me ? null : m.managerVoteForId,
+    })),
+  };
+  const notices: NoticeInput[] = [];
+  if (newOwnerId) {
+    const kind = household.managementStyle === "owner" ? "owner_and_manager_changed" : "owner_changed";
+    notices.push({ kind, personName: nameIn(household, newOwnerId) });
+  }
+  notices.push(...invitationNotices(after, householdRules(household)));
+  return removeMembership(me, { newOwnerId, clearManager, notices });
 }

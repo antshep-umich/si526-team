@@ -284,6 +284,18 @@ export const setElectedManager: typeof householdsModel.setElectedManager = async
   return true;
 };
 
+export const stepDownManager: typeof householdsModel.stepDownManager = async (householdId, managerId, notices) => {
+  const row = db.households.find((h) => h.id === householdId);
+  if (!row || row.managementStyle !== "election" || row.managerId !== managerId) return false;
+  row.managerId = null;
+  for (const m of db.memberships) {
+    if (m.userId === managerId) m.openToNomination = false;
+    if (m.householdId === householdId && m.managerVoteForId === managerId) m.managerVoteForId = null;
+  }
+  db.addNotices(householdId, notices);
+  return true;
+};
+
 export const checkHouseholdTable: typeof householdsModel.checkHouseholdTable = async () => {};
 
 // models/chores.ts

@@ -1,7 +1,7 @@
 // SCRUM-105 management style and SCRUM-62 manager writes, and targeted notices, against a stub
 // Prisma client whose transaction runs the callback on the same stub.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createHouseholdWithOwner, setElectedManager, setManagementStyle } from "./households.js";
+import { createHouseholdWithOwner, setElectedManager, setManagementStyle, stepDownManager } from "./households.js";
 import { removeMembership, setManagerVote, setOpenToNomination } from "./memberships.js";
 import { createNotices, findNoticesFor, type NoticeInput } from "./notices.js";
 
@@ -70,6 +70,32 @@ describe("the elected manager (SCRUM-62)", () => {
 
     expect(await setElectedManager("h1", null, "ben", [invited])).toBe(false);
 
+    expect(prisma.householdNotice.createMany).not.toHaveBeenCalled();
+  });
+
+  it("steps the manager down, out of the running, with the notices, in one transaction", async () => {
+    prisma.household.updateMany.mockResolvedValue({ count: 1 });
+
+    expect(await stepDownManager("h1", "ben", [invited])).toBe(true);
+
+    expect(prisma.household.updateMany).toHaveBeenCalledWith({
+      where: { id: "h1", managementStyle: "election", managerId: "ben" },
+      data: { managerId: null },
+    });
+    expect(prisma.membership.update).toHaveBeenCalledWith({ where: { userId: "ben" }, data: { openToNomination: false } });
+    expect(prisma.membership.updateMany).toHaveBeenCalledWith({
+      where: { householdId: "h1", managerVoteForId: "ben" },
+      data: { managerVoteForId: null },
+    });
+    expect(prisma.householdNotice.createMany).toHaveBeenCalledWith({ data: [{ householdId: "h1", ...invited }] });
+  });
+
+  it("steps nobody down who isn't the manager any more", async () => {
+    prisma.household.updateMany.mockResolvedValue({ count: 0 });
+
+    expect(await stepDownManager("h1", "ben", [invited])).toBe(false);
+
+    expect(prisma.membership.update).not.toHaveBeenCalled();
     expect(prisma.householdNotice.createMany).not.toHaveBeenCalled();
   });
 

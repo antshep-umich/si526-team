@@ -29,7 +29,7 @@ async function codeOf(fn: () => Promise<unknown>): Promise<string> {
 
 describe("createHousehold", () => {
   it("trims the name, makes the creator the owner and includes member names", async () => {
-    const household = await createHousehold("ana", "  Maple St House  ");
+    const household = await createHousehold("ana", "  Maple St House  ", "election");
 
     expect(household.name).toBe("Maple St House");
     expect(household.inviteCode).toMatch(/^[A-HJKMNP-Z2-9]{8}$/);
@@ -39,21 +39,21 @@ describe("createHousehold", () => {
   });
 
   it.each(["", "   ", "x".repeat(61)])("rejects the name %j", async (name) => {
-    expect(await codeOf(() => createHousehold("ana", name))).toBe("VALIDATION_ERROR");
+    expect(await codeOf(() => createHousehold("ana", name, "election"))).toBe("VALIDATION_ERROR");
     expect(db.households).toHaveLength(0);
   });
 
   it("refuses a second household for the same user", async () => {
-    await createHousehold("ana", "First");
+    await createHousehold("ana", "First", "election");
 
-    expect(await codeOf(() => createHousehold("ana", "Second"))).toBe("ALREADY_IN_HOUSEHOLD");
+    expect(await codeOf(() => createHousehold("ana", "Second", "election"))).toBe("ALREADY_IN_HOUSEHOLD");
     expect(db.households).toHaveLength(1);
   });
 
   it("retries with a new code when the invite code is taken", async () => {
     db.codeCollisions = 3;
 
-    await createHousehold("ana", "Maple St House");
+    await createHousehold("ana", "Maple St House", "election");
 
     expect(db.households).toHaveLength(1);
   });
@@ -61,13 +61,13 @@ describe("createHousehold", () => {
   it("gives up after 5 taken codes", async () => {
     db.codeCollisions = 5;
 
-    await expect(createHousehold("ana", "Maple St House")).rejects.toThrow("Could not generate an unused invite code");
+    await expect(createHousehold("ana", "Maple St House", "election")).rejects.toThrow("Could not generate an unused invite code");
   });
 });
 
 describe("joinHousehold", () => {
   it("adds the user as a member, accepting the code in any case with spaces or hyphens", async () => {
-    const { inviteCode } = await createHousehold("ana", "Maple St House");
+    const { inviteCode } = await createHousehold("ana", "Maple St House", "election");
     const typed = ` ${inviteCode.slice(0, 4).toLowerCase()}-${inviteCode.slice(4)} `;
 
     const { household, joined } = await joinHousehold("ben", typed);
@@ -88,7 +88,7 @@ describe("joinHousehold", () => {
   });
 
   it("succeeds without a duplicate (joined: false) when the user is already in that household", async () => {
-    const { inviteCode } = await createHousehold("ana", "Maple St House");
+    const { inviteCode } = await createHousehold("ana", "Maple St House", "election");
     await joinHousehold("ben", inviteCode);
 
     const { household, joined } = await joinHousehold("ben", inviteCode);
@@ -98,8 +98,8 @@ describe("joinHousehold", () => {
   });
 
   it("refuses a user who belongs to a different household", async () => {
-    const { inviteCode } = await createHousehold("ana", "Maple St House");
-    await createHousehold("cy", "Other House");
+    const { inviteCode } = await createHousehold("ana", "Maple St House", "election");
+    await createHousehold("cy", "Other House", "election");
 
     expect(await codeOf(() => joinHousehold("cy", inviteCode))).toBe("ALREADY_IN_HOUSEHOLD");
   });
@@ -107,14 +107,14 @@ describe("joinHousehold", () => {
 
 describe("findMembership and getHousehold", () => {
   it("finds the user's membership, or null when they have none", async () => {
-    const household = await createHousehold("ana", "Maple St House");
+    const household = await createHousehold("ana", "Maple St House", "election");
 
     expect(await findMembership("ana")).toMatchObject({ householdId: household.id, role: "owner" });
     expect(await findMembership("ben")).toBeNull();
   });
 
   it("loads a household with its members oldest first", async () => {
-    const { id, inviteCode } = await createHousehold("ana", "Maple St House");
+    const { id, inviteCode } = await createHousehold("ana", "Maple St House", "election");
     await joinHousehold("ben", inviteCode);
 
     const household = await getHousehold(id);
@@ -125,7 +125,7 @@ describe("findMembership and getHousehold", () => {
 
 describe("regenerateInviteCode", () => {
   it("gives the household a new code when the owner asks", async () => {
-    const { inviteCode } = await createHousehold("ana", "Maple St House");
+    const { inviteCode } = await createHousehold("ana", "Maple St House", "election");
 
     const household = await regenerateInviteCode((await findMembership("ana"))!);
 
@@ -134,7 +134,7 @@ describe("regenerateInviteCode", () => {
   });
 
   it("refuses a member who isn't the owner", async () => {
-    const { inviteCode } = await createHousehold("ana", "Maple St House");
+    const { inviteCode } = await createHousehold("ana", "Maple St House", "election");
     await joinHousehold("ben", inviteCode);
 
     expect(await codeOf(async () => regenerateInviteCode((await findMembership("ben"))!))).toBe("FORBIDDEN");
@@ -142,7 +142,7 @@ describe("regenerateInviteCode", () => {
   });
 
   it("retries when the new code is taken", async () => {
-    await createHousehold("ana", "Maple St House");
+    await createHousehold("ana", "Maple St House", "election");
     db.codeCollisions = 2;
 
     await expect(regenerateInviteCode((await findMembership("ana"))!)).resolves.toBeDefined();

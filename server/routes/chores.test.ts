@@ -8,6 +8,7 @@ import { db } from "../test/fakeModels.js";
 vi.mock("../models/households.js", () => import("../test/fakeModels.js"));
 vi.mock("../models/memberships.js", () => import("../test/fakeModels.js"));
 vi.mock("../models/chores.js", () => import("../test/fakeModels.js"));
+vi.mock("../models/notices.js", () => import("../test/fakeModels.js"));
 
 // Tests sign in by sending an x-test-user header.
 const session: SessionResolver = (req) => {

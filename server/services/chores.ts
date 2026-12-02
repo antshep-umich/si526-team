@@ -18,8 +18,11 @@ import {
   updateChore,
   type ChoreWithPeople,
 } from "../models/chores.js";
+import { findHouseholdWithMembers } from "../models/households.js";
 import { findMembershipByUser, type Membership } from "../models/memberships.js";
+import { createNotices, type NoticeInput } from "../models/notices.js";
 import { ServiceError } from "./errors.js";
+import { householdRules } from "./management.js";
 
 // Chore rules (Jira SCRUM-6 Add a Chore, SCRUM-7 View the Chore List, SCRUM-8 Mark a
 // Chore Done). Every function takes the caller's membership, so a chore is only
@@ -152,17 +155,19 @@ export async function addChore(membership: Membership, input: ChoreInput): Promi
 }
 
 /**
- * Edits a chore (SCRUM-7 AC11, the pencil in its details). Only the household owner or
- * whoever added it may, or anyone while it's unassigned (canEditChore, SCRUM-75 AC4).
- * A new due date is recorded in its history.
+ * Edits a chore (SCRUM-7 AC11, the pencil in its details). Only the household manager may, or
+ * anyone in a household with no manager (canEditChore; SCRUM-62 AC10–AC11, SCRUM-105). A new
+ * due date is recorded in its history; a new assignee and the previous one are told (AC10).
  */
 export async function editChore(membership: Membership, choreId: string, input: ChoreInput): Promise<ChoreWithPeople> {
   const chore = await findOwnChore(membership, choreId);
-  if (!canEditChore({ creatorId: chore.createdById, assigneeId: chore.assigneeId }, membership)) {
-    throw new ServiceError("NOT_ALLOWED_TO_EDIT", "Only the household owner or the person who added this chore can edit it.");
+  const { managementStyle, managerId } = householdRules(await findHouseholdWithMembers(membership.householdId));
+  if (!canEditChore({ managementStyle, managerId }, membership.userId)) {
+    throw new ServiceError("NOT_ALLOWED_TO_EDIT", "Only the household manager can edit chores.");
   }
   const fields = await checkChoreInput(membership, input, chore.dueDate);
   const updated = await updateChore(chore.id, fields);
+  await createNotices(membership.householdId, reassignmentNotices(chore, updated, membership.userId));
 
   if (fields.dueDate.getTime() !== chore.dueDate.getTime()) {
     await createChoreHistoryEvent({
@@ -173,6 +178,18 @@ export async function editChore(membership: Membership, choreId: string, input: 
     });
   }
   return updated;
+}
+
+/** "[Chore] was reassigned to you." and "…to [Name]." for the new and previous assignee, not the editor. */
+function reassignmentNotices(before: ChoreWithPeople, after: ChoreWithPeople, editorId: string): NoticeInput[] {
+  if (before.assigneeId === after.assigneeId || !after.assignee) return [];
+  const about = { personName: after.assignee.name, choreName: after.name, actorId: editorId };
+  const notices: NoticeInput[] = [];
+  if (after.assignee.id !== editorId) notices.push({ kind: "chore_reassigned_to_you", recipientId: after.assignee.id, ...about });
+  if (before.assigneeId && before.assigneeId !== editorId) {
+    notices.push({ kind: "chore_reassigned_away", recipientId: before.assigneeId, ...about });
+  }
+  return notices;
 }
 
 /** Only the assignee can mark a chore done or undo it (SCRUM-8). */

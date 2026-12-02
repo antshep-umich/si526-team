@@ -1,6 +1,7 @@
 // Types shared by the React app and the API. Zod schemas join these once the team confirms Zod.
 
 import type { AssignmentMethod, ChoreType } from "./preferences.js";
+import type { ManagementStyle } from "./management.js";
 
 /** Shape of every API error response (TECH_SPEC section 6). */
 export interface ApiError {
@@ -78,6 +79,12 @@ export interface ManagerNominee {
 
 /** Body of every /api/households/current/manager-election response, as seen by the signed-in member. */
 export interface ManagerElectionResponse {
+  /** SCRUM-105: the election only applies to "election" households. */
+  managementStyle: ManagementStyle;
+  /** The household manager's userId, or null (shared/management.ts managerOf). */
+  managerId: string | null;
+  /** Who is invited to become household manager now (SCRUM-62 AC3, AC4, AC8). */
+  invitedUserIds: string[];
   /** Whether housemates can vote for you ("Open to nomination" on your profile). */
   openToNomination: boolean;
   /** Who you vote for (their userId), or null. */

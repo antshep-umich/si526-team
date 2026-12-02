@@ -18,6 +18,7 @@ import { saveChorePreferences } from "./preferences.js";
 vi.mock("../models/households.js", () => import("../test/fakeModels.js"));
 vi.mock("../models/memberships.js", () => import("../test/fakeModels.js"));
 vi.mock("../models/chores.js", () => import("../test/fakeModels.js"));
+vi.mock("../models/notices.js", () => import("../test/fakeModels.js"));
 
 /** Runs `fn` and returns the ServiceError code it threw. */
 async function codeOf(fn: () => Promise<unknown>): Promise<string> {
@@ -34,9 +35,9 @@ const NOW = new Date("2026-10-29T15:00:00Z"); // a Thursday
 
 /** Ana owns a household; Ben is a member; Cy is in another household. */
 async function setUp() {
-  const { inviteCode } = await createHousehold("ana", "Maple St House");
+  const { inviteCode } = await createHousehold("ana", "Maple St House", "owner");
   await joinHousehold("ben", inviteCode);
-  await createHousehold("cy", "Other House");
+  await createHousehold("cy", "Other House", "owner");
   return {
     ana: (await findMembership("ana"))!,
     ben: (await findMembership("ben"))!,
@@ -116,13 +117,13 @@ describe("addChore (SCRUM-6)", () => {
 });
 
 describe("editChore (the pencil in a chore's details)", () => {
-  it("lets the household owner and the chore's creator edit it, and nobody else", async () => {
+  it("lets only the household manager edit it, even one someone else added (SCRUM-105: here the owner manages)", async () => {
     const { ana, ben, cy } = await setUp();
     const byBen = await addChore(ben, chore({ assigneeId: "ben" }));
     const byAna = await addChore(ana, chore());
 
-    expect((await editChore(ana, byBen.id, chore({ name: "Owner's edit", assigneeId: "ben" }))).name).toBe("Owner's edit");
-    expect((await editChore(ben, byBen.id, chore({ name: "Creator's edit", assigneeId: "ben" }))).name).toBe("Creator's edit");
+    expect((await editChore(ana, byBen.id, chore({ name: "Manager's edit", assigneeId: "ben" }))).name).toBe("Manager's edit");
+    expect(await codeOf(() => editChore(ben, byBen.id, chore({ name: "Creator's edit", assigneeId: "ben" })))).toBe("NOT_ALLOWED_TO_EDIT");
     expect(await codeOf(() => editChore(ben, byAna.id, chore({ name: "Not mine" })))).toBe("NOT_ALLOWED_TO_EDIT");
     expect(await codeOf(() => editChore(cy, byAna.id, chore()))).toBe("CHORE_NOT_FOUND");
   });
@@ -345,11 +346,12 @@ describe("chore categories (SCRUM-61)", { tags: ["SCRUM-61"] }, () => {
   });
 
   it("edits the category with the rest of the form, and clears it when it's left out", async () => {
-    const { ben } = await setUp();
+    const { ana, ben } = await setUp();
     const added = await addChore(ben, { ...chore(), category: "trash" });
 
-    expect((await editChore(ben, added.id, { ...chore(), category: "dishes" })).category).toBe("dishes");
-    expect((await editChore(ben, added.id, chore())).category).toBeNull();
+    // Ana manages chores (an "Owner manages" household).
+    expect((await editChore(ana, added.id, { ...chore(), category: "dishes" })).category).toBe("dishes");
+    expect((await editChore(ana, added.id, chore())).category).toBeNull();
   });
 
   it("rejects a category that isn't one of the chore types", async () => {

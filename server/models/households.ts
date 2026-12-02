@@ -98,6 +98,25 @@ export function setElectedManager(
 }
 
 /**
+ * "Step down" (SCRUM-62 AC12): the elected manager stops being manager and, like turning
+ * nomination off, leaves the running, so the votes for them go; then the notices. One
+ * transaction. False, writing nothing, if they aren't the manager any more.
+ */
+export function stepDownManager(householdId: string, managerId: string, notices: NoticeInput[]): Promise<boolean> {
+  return getPrisma().$transaction(async (tx) => {
+    const { count } = await tx.household.updateMany({
+      where: { id: householdId, managementStyle: "election", managerId },
+      data: { managerId: null },
+    });
+    if (count === 0) return false;
+    await tx.membership.update({ where: { userId: managerId }, data: { openToNomination: false } });
+    await tx.membership.updateMany({ where: { householdId, managerVoteForId: managerId }, data: { managerVoteForId: null } });
+    await writeNotices(tx, householdId, notices);
+    return true;
+  });
+}
+
+/**
  * Reads the Household table, so it throws if the database is unreachable, isn't
  * configured, or migrations haven't run. Used by the health check.
  */

@@ -15,7 +15,8 @@ export type ServiceErrorCode =
   | "ASSIGNEE_NOT_IN_HOUSEHOLD"
   | "NOT_ASSIGNEE"
   | "NOT_ALLOWED_TO_EDIT"
-  | "NOMINEE_NOT_AVAILABLE";
+  | "NOMINEE_NOT_AVAILABLE"
+  | "MANAGER_ROLE_UNAVAILABLE";
 
 export class ServiceError extends Error {
   readonly code: ServiceErrorCode;

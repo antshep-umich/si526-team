@@ -1,16 +1,18 @@
-import { findNoticesAfter, type HouseholdNotice } from "../models/notices.js";
+import { findNoticesFor, type HouseholdNotice } from "../models/notices.js";
 import { setNoticesSeen, type Membership } from "../models/memberships.js";
 import { ServiceError } from "./errors.js";
 
-// Household notices (SCRUM-75 AC8): "[Name] left the household." for everyone still in it.
-// Each member sees a notice once: the app shows the unseen ones, then marks them seen.
+// Household notices (SCRUM-75 AC8, SCRUM-62, SCRUM-105): "[Name] left the household." and the
+// manager, chore and style news, for everyone in it or for one member. Each member sees a
+// notice once: the app shows the unseen ones, then marks them seen. Nobody sees a notice for
+// everyone that they caused themselves.
 // A member never sees notices from before they joined (noticesSeenAt starts at joining).
 
 export type { HouseholdNotice };
 
 /** The member's household notices they haven't seen yet, oldest first. */
 export function unseenNotices(membership: Membership): Promise<HouseholdNotice[]> {
-  return findNoticesAfter(membership.householdId, membership.noticesSeenAt);
+  return findNoticesFor(membership.householdId, membership.userId, membership.noticesSeenAt);
 }
 
 /**
