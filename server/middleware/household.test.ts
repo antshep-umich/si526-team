@@ -46,7 +46,7 @@ describe("requireHousehold", () => {
   });
 
   it("passes the user's own membership on to the route", async () => {
-    const household = await createHousehold("ana", "Maple St House");
+    const household = await createHousehold("ana", "Maple St House", "election");
 
     const res = await request(appForHouseholdRoutes()).get("/mine").set("x-test-user", "ana");
 

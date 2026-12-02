@@ -25,7 +25,7 @@ const as = (user: string) => ({
 
 /** Ana owns a household and Ben joins it. */
 async function household() {
-  const created = await as("ana").post("/api/households", { name: "Maple St House" });
+  const created = await as("ana").post("/api/households", { name: "Maple St House", managementStyle: "owner" });
   await as("ben").post("/api/households/join", { inviteCode: created.body.inviteCode });
 }
 
@@ -119,7 +119,7 @@ describe("GET /api/chores", () => {
   it("never shows another household's chores", async () => {
     await household();
     await as("ben").post("/api/chores", newChore);
-    await as("cy").post("/api/households", { name: "Other House" });
+    await as("cy").post("/api/households", { name: "Other House", managementStyle: "owner" });
 
     const res = await as("cy").get("/api/chores");
 
@@ -153,7 +153,7 @@ describe("GET /api/chores/:id", () => {
   it("returns one chore, or 404 for another household's", async () => {
     await household();
     const { body: added } = await as("ben").post("/api/chores", newChore);
-    await as("cy").post("/api/households", { name: "Other House" });
+    await as("cy").post("/api/households", { name: "Other House", managementStyle: "owner" });
 
     expect((await as("ana").get(`/api/chores/${added.id}`)).body.name).toBe("Take out trash");
     const res = await as("cy").get(`/api/chores/${added.id}`);
@@ -208,7 +208,7 @@ describe("GET /api/chores/:id/history (SCRUM-45)", () => {
   it("does not allow another household to view the chore history", async () => {
     await household();
     const { body: added } = await as("ben").post("/api/chores", newChore);
-    await as("cy").post("/api/households", { name: "Other House" });
+    await as("cy").post("/api/households", { name: "Other House", managementStyle: "owner" });
 
     const res = await as("cy").get(`/api/chores/${added.id}/history`);
 
@@ -219,7 +219,7 @@ describe("GET /api/chores/:id/history (SCRUM-45)", () => {
   it("AC4: another household's chore answers as unavailable, without saying it exists", { tags: ["SCRUM-45"] }, async () => {
     await household();
     const { body: added } = await as("ben").post("/api/chores", newChore);
-    await as("cy").post("/api/households", { name: "Other House" });
+    await as("cy").post("/api/households", { name: "Other House", managementStyle: "owner" });
 
     const res = await as("cy").get(`/api/chores/${added.id}/history`);
     const deleted = await as("cy").get("/api/chores/no-such-chore/history");
@@ -244,19 +244,19 @@ describe("GET /api/chores/:id/history (SCRUM-45)", () => {
 
 
 describe("PATCH /api/chores/:id", () => {
-  it("edits the chore for its creator: 200 with the chore", async () => {
+  it("edits the chore for the household manager (here the owner manages), even one someone else added: 200 with the chore", async () => {
     await household();
     const { body: added } = await as("ben").post("/api/chores", newChore);
 
-    const res = await as("ben").patch(`/api/chores/${added.id}`, { ...newChore, name: "Recycling", assigneeId: "ben" });
+    const res = await as("ana").patch(`/api/chores/${added.id}`, { ...newChore, name: "Recycling", assigneeId: "ben" });
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: added.id, name: "Recycling", assignee: { userId: "ben", name: "Ben Test" } });
   });
 
-  it("answers 403 NOT_ALLOWED_TO_EDIT for a member who neither owns the household nor added the chore", async () => {
+  it("answers 403 NOT_ALLOWED_TO_EDIT for a member who isn't the household manager, even for a chore they added", async () => {
     await household();
-    const { body: added } = await as("ana").post("/api/chores", newChore);
+    const { body: added } = await as("ben").post("/api/chores", newChore);
 
     const res = await as("ben").patch(`/api/chores/${added.id}`, { ...newChore, name: "Mine now" });
 
@@ -267,7 +267,7 @@ describe("PATCH /api/chores/:id", () => {
   it("answers 404 for another household's chore, and 422 for a broken rule", async () => {
     await household();
     const { body: added } = await as("ben").post("/api/chores", newChore);
-    await as("cy").post("/api/households", { name: "Other House" });
+    await as("cy").post("/api/households", { name: "Other House", managementStyle: "owner" });
 
     expect((await as("cy").patch(`/api/chores/${added.id}`, newChore)).status).toBe(404);
     const invalid = await as("ana").patch(`/api/chores/${added.id}`, { ...newChore, name: "" });

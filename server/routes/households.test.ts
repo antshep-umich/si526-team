@@ -23,7 +23,7 @@ const as = (user: string) => ({
 });
 
 async function createHousehold(user: string, name = "Packard St House") {
-  const res = await as(user).post("/api/households", { name });
+  const res = await as(user).post("/api/households", { name, managementStyle: "election" });
   expect(res.status).toBe(201);
   return res.body as { id: string; inviteCode: string };
 }
@@ -54,7 +54,7 @@ describe("signing in", () => {
 
 describe("POST /api/households", () => {
   it("creates a household with the creator as its owner", async () => {
-    const res = await as("ana").post("/api/households", { name: "  Packard St House  " });
+    const res = await as("ana").post("/api/households", { name: "  Packard St House  ", managementStyle: "election" });
 
     expect(res.status).toBe(201);
     expect(res.headers.location).toBe("/api/households/current");
@@ -90,7 +90,7 @@ describe("POST /api/households", () => {
   it("refuses a second household for the same user", async () => {
     await createHousehold("ana");
 
-    const res = await as("ana").post("/api/households", { name: "Second House" });
+    const res = await as("ana").post("/api/households", { name: "Second House", managementStyle: "election" });
 
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("ALREADY_IN_HOUSEHOLD");
@@ -100,7 +100,7 @@ describe("POST /api/households", () => {
   it("tries again with a new code when the invite code is already taken", async () => {
     db.codeCollisions = 2;
 
-    const res = await as("ana").post("/api/households", { name: "Packard St House" });
+    const res = await as("ana").post("/api/households", { name: "Packard St House", managementStyle: "election" });
 
     expect(res.status).toBe(201);
     expect(db.households).toHaveLength(1);
@@ -110,7 +110,7 @@ describe("POST /api/households", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     db.codeCollisions = 99;
 
-    const res = await as("ana").post("/api/households", { name: "Packard St House" });
+    const res = await as("ana").post("/api/households", { name: "Packard St House", managementStyle: "election" });
 
     expect(res.status).toBe(500);
     expect(db.households).toHaveLength(0);
@@ -208,7 +208,7 @@ describe("GET /api/households/current", () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: cys.id, name: "Cy's House" });
     expect(JSON.stringify(res.body)).not.toContain(anas.inviteCode);
-    expect(JSON.stringify(res.body)).not.toContain("ana");
+    expect(JSON.stringify(res.body)).not.toContain('"ana"');
   });
 });
 

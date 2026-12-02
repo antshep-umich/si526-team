@@ -28,8 +28,8 @@ const LEAVE = "/api/households/current/membership";
 const NOTICES = "/api/households/current/notices";
 
 /** Ana owns the household; Ben and Cleo join it. Returns its invite code. */
-async function household(): Promise<string> {
-  const created = await as("ana").post("/api/households", { name: "Maple St House" });
+async function household(managementStyle = "election"): Promise<string> {
+  const created = await as("ana").post("/api/households", { name: "Maple St House", managementStyle });
   await as("ben").post("/api/households/join", { inviteCode: created.body.inviteCode });
   await as("cleo").post("/api/households/join", { inviteCode: created.body.inviteCode });
   return created.body.inviteCode;
@@ -68,13 +68,14 @@ describe("Leaving a household", { tags: ["SCRUM-75"] }, () => {
   });
 
   it("AC4: the user's open chores stay on the list unassigned, and any housemate can assign them", async () => {
-    await household();
+    // Who may assign it follows who manages chores (SCRUM-105): in a "No manager" household, anyone.
+    await household("none");
     const id = await addChore("ana", "Take out trash", "ben");
 
     await as("ben").delete(LEAVE);
 
     expect(await choreNamed("ana", "Take out trash")).toMatchObject({ assignee: null });
-    // Cleo neither added it nor owns the household: unassigned, it's anyone's to assign.
+    // Cleo neither added it nor owns the household: with no manager, it's anyone's to assign.
     const res = await as("cleo").patch(`/api/chores/${id}`, { name: "Take out trash", assigneeId: "cleo", dueDate: "2026-10-30" });
     expect(res.status).toBe(200);
     expect(res.body.assignee).toEqual({ userId: "cleo", name: "Cleo Test" });
@@ -102,7 +103,7 @@ describe("Leaving a household", { tags: ["SCRUM-75"] }, () => {
       const res = await as(housemate).get(NOTICES);
       expect(res.status).toBe(200);
       expect(res.body.notices).toEqual([
-        { id: expect.any(String), kind: "member_left", personName: "Ben Test", createdAt: expect.any(String) },
+        { id: expect.any(String), kind: "member_left", personName: "Ben Test", choreName: null, createdAt: expect.any(String) },
       ]);
     }
     const assign = await as("ana").post("/api/chores", { name: "Sweep", assigneeId: "ben", dueDate: "2026-10-30" });
@@ -110,14 +111,14 @@ describe("Leaving a household", { tags: ["SCRUM-75"] }, () => {
   });
 
   it("AC9: the last member leaving deletes the household and all of its chores", async () => {
-    await as("ana").post("/api/households", { name: "Solo House" });
+    await as("ana").post("/api/households", { name: "Solo House", managementStyle: "election" });
     await addChore("ana", "Water plants", "ana");
 
     expect((await as("ana").delete(LEAVE)).status).toBe(204);
 
     expect(db.households).toEqual([]);
     expect(db.chores).toEqual([]);
-    expect((await as("ana").post("/api/households", { name: "New Place" })).status).toBe(201);
+    expect((await as("ana").post("/api/households", { name: "New Place", managementStyle: "election" })).status).toBe(201);
   });
 
   it("AC10: a former member can rejoin with an invite code, and their completed chores are still in history", async () => {
@@ -136,14 +137,14 @@ describe("Leaving a household", { tags: ["SCRUM-75"] }, () => {
 });
 
 describe("Leaving: the team's other rules", () => {
-  it("an owner who leaves isn't replaced: the household carries on without one", async () => {
+  it("an owner who leaves is replaced by the longest-standing member (SCRUM-105)", async () => {
     await household();
 
     await as("ana").delete(LEAVE);
 
     const res = await as("ben").get("/api/households/current");
-    expect(res.body.members.map((m: { role: string }) => m.role)).toEqual(["member", "member"]);
-    expect((await as("ben").post("/api/households/current/invite-code")).status).toBe(403);
+    expect(res.body.members.map((m: { role: string }) => m.role)).toEqual(["owner", "member"]);
+    expect((await as("ben").post("/api/households/current/invite-code")).status).toBe(200);
   });
 
   it("answers 404 NO_HOUSEHOLD for someone not in a household, and 405 for other methods", async () => {

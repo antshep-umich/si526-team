@@ -32,10 +32,10 @@ const nominee = (userId: string, votes: number) => ({ userId, name: nameOf(userI
 /** Ana owns the household; Ben and Cleo join it. Dan has a household of his own. */
 beforeEach(async () => {
   db.reset();
-  const created = await as("ana").post("/api/households", { name: "Maple St House" });
+  const created = await as("ana").post("/api/households", { name: "Maple St House", managementStyle: "election" });
   await as("ben").post("/api/households/join", { inviteCode: created.body.inviteCode });
   await as("cleo").post("/api/households/join", { inviteCode: created.body.inviteCode });
-  await as("dan").post("/api/households", { name: "Elm St House" });
+  await as("dan").post("/api/households", { name: "Elm St House", managementStyle: "election" });
 });
 
 describe("Nominating a household manager", { tags: ["SCRUM-62"] }, () => {
@@ -44,7 +44,14 @@ describe("Nominating a household manager", { tags: ["SCRUM-62"] }, () => {
 
     const before = await as("ana").get(ELECTION);
     expect(before.status).toBe(200);
-    expect(before.body).toEqual({ openToNomination: true, myVote: null, nominees: [nominee("ana", 0), nominee("ben", 0)] });
+    expect(before.body).toEqual({
+      managementStyle: "election",
+      managerId: null,
+      invitedUserIds: [],
+      openToNomination: true,
+      myVote: null,
+      nominees: [nominee("ana", 0), nominee("ben", 0)],
+    });
 
     const voted = await as("ana").put(VOTE, { nomineeId: "ben" });
     expect(voted.status).toBe(200);

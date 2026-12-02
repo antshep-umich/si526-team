@@ -43,17 +43,47 @@ export interface HouseholdResponse {
   role: MembershipRole;
   /** Oldest member first. */
   members: HouseholdMember[];
-  /** SCRUM-72 "Set household manager preferences"; null until the owner picks one. */
+  /** SCRUM-72 "Set household manager preferences"; null until the manager picks one. */
   assignmentMethod: AssignmentMethod | null;
+  /** SCRUM-105 "Who manages chores". */
+  managementStyle: ManagementStyle;
+  /** The household manager's userId, or null (shared/management.ts managerOf). */
+  managerId: string | null;
+  /** Who is invited to become household manager now (SCRUM-62); empty outside "election". */
+  invitedUserIds: string[];
 }
 
-/** SCRUM-75 AC8: news for the household, shown once to each member. */
+/** Body of POST /api/households. */
+export interface CreateHouseholdRequest {
+  name: string;
+  managementStyle: ManagementStyle;
+}
+
+/** Body of PUT /api/households/current/management-style (owner only). */
+export interface ManagementStyleRequest {
+  managementStyle: ManagementStyle;
+}
+
+/** What a notice is about (SCRUM-75, SCRUM-62, SCRUM-105); src/useHouseholdNotices.ts has the words. */
+export type HouseholdNoticeKind =
+  | "member_left"
+  | "manager_changed"
+  | "manager_replaced"
+  | "manager_invited"
+  | "chore_reassigned_to_you"
+  | "chore_reassigned_away"
+  | "style_changed"
+  | "owner_changed"
+  | "owner_and_manager_changed";
+
+/** SCRUM-75 AC8: news for the household (or for you), shown once to each member. */
 export interface HouseholdNotice {
   id: string;
-  /** "member_left": someone left the household. */
-  kind: "member_left";
+  kind: HouseholdNoticeKind;
   /** Who it's about, by name at the time. */
   personName: string;
+  /** The chore it's about, by name at the time (chore_reassigned_*), or null. */
+  choreName: string | null;
   /** ISO 8601 timestamp. */
   createdAt: string;
 }
