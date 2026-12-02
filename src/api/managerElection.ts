@@ -1,7 +1,7 @@
 import type { ManagerElectionResponse } from "../../shared/api.ts";
 
-// SCRUM-62 household manager election: nominations and votes. Never throws: failures
-// come back as { ok: false, code }.
+// SCRUM-62 household manager election: nominations, votes, becoming manager and stepping
+// down. Never throws: failures come back as { ok: false, code }.
 
 export type ManagerElection = ManagerElectionResponse;
 export type ManagerElectionResult = { ok: true; election: ManagerElection } | { ok: false; code: string };
@@ -33,6 +33,16 @@ export function getManagerElection(): Promise<ManagerElectionResult> {
 /** PUT …/open-to-nomination. Turning it off clears the votes for you. */
 export function setOpenToNomination(openToNomination: boolean): Promise<ManagerElectionResult> {
   return send(`${ELECTION}/open-to-nomination`, put({ openToNomination }));
+}
+
+/** POST …/accept: "Become household manager". MANAGER_ROLE_UNAVAILABLE if someone else got there first. */
+export function becomeManager(): Promise<ManagerElectionResult> {
+  return send(`${ELECTION}/accept`, { method: "POST" });
+}
+
+/** POST …/step-down: the manager steps down, and turns their nomination off. */
+export function stepDown(): Promise<ManagerElectionResult> {
+  return send(`${ELECTION}/step-down`, { method: "POST" });
 }
 
 /** PUT …/vote. null takes your vote back. */

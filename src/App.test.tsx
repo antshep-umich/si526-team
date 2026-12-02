@@ -68,6 +68,9 @@ const household: Household = {
   name: "Maple St House",
   inviteCode: "K7Q2MXAB",
   assignmentMethod: null,
+  managementStyle: "none",
+  managerId: null,
+  invitedUserIds: [],
   createdAt: "2026-10-17T00:00:00.000Z",
   role: "owner",
   members: [
@@ -302,8 +305,10 @@ describe("App when signed in", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Create a household" }));
     await userEvent.type(screen.getByLabelText("Household Name"), "Maple St House");
+    await userEvent.click(screen.getByRole("radio", { name: "Owner manages" }));
     await userEvent.click(screen.getByRole("button", { name: "Create a household" }));
     expect(await screen.findByRole("heading", { name: "Household Created!" })).toBeInTheDocument();
+    expect(createHousehold).toHaveBeenCalledWith("Maple St House", "owner");
 
     await userEvent.click(screen.getByRole("button", { name: "Go to household" }));
     expect(screen.getByRole("heading", { name: "Maple St House" })).toBeInTheDocument();

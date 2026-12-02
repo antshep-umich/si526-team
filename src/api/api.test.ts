@@ -2,7 +2,8 @@
 // with a stand-in, so these check the requests sent and how answers are read.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { completeChore, createChore, listChores, undoChore } from "./chores.ts";
-import { createHousehold, getCurrentHousehold, joinHousehold } from "./households.ts";
+import { createHousehold, getCurrentHousehold, joinHousehold, saveManagementStyle } from "./households.ts";
+import { becomeManager, stepDown } from "./managerElection.ts";
 import { resetPassword } from "./passwordReset.ts";
 
 const household = {
@@ -37,11 +38,32 @@ describe("household helpers", () => {
   it("createHousehold posts the name as JSON", async () => {
     const fetch = answer(201, household);
 
-    expect(await createHousehold("Maple St House")).toEqual({ ok: true, household });
+    expect(await createHousehold("Maple St House", "election")).toEqual({ ok: true, household });
     const [url, init] = fetch.mock.calls[0]!;
     expect(url).toBe("/api/households");
     expect(init).toMatchObject({ method: "POST", headers: { "Content-Type": "application/json" } });
-    expect(JSON.parse(init!.body as string)).toEqual({ name: "Maple St House" });
+    expect(JSON.parse(init!.body as string)).toEqual({ name: "Maple St House", managementStyle: "election" });
+  });
+
+  it("saveManagementStyle puts the style (SCRUM-105)", async () => {
+    const fetch = answer(200, household);
+
+    expect(await saveManagementStyle("none")).toEqual({ ok: true, household });
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toBe("/api/households/current/management-style");
+    expect(init).toMatchObject({ method: "PUT" });
+    expect(JSON.parse(init!.body as string)).toEqual({ managementStyle: "none" });
+  });
+
+  it("becomeManager and stepDown post to the election (SCRUM-62)", async () => {
+    const fetch = answer(200, { managerId: "u1" });
+
+    expect(await becomeManager()).toEqual({ ok: true, election: { managerId: "u1" } });
+    await stepDown();
+    expect(fetch.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+      ["/api/households/current/manager-election/accept", "POST"],
+      ["/api/households/current/manager-election/step-down", "POST"],
+    ]);
   });
 
   it("joinHousehold posts the invite code", async () => {
@@ -68,7 +90,7 @@ describe("household helpers", () => {
   it("reports NETWORK_ERROR when the server can't be reached", async () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
 
-    expect(await createHousehold("Maple St House")).toEqual({ ok: false, code: "NETWORK_ERROR" });
+    expect(await createHousehold("Maple St House", "election")).toEqual({ ok: false, code: "NETWORK_ERROR" });
   });
 });
 

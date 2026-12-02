@@ -1,4 +1,5 @@
 import type { HouseholdResponse } from "../../shared/api.ts";
+import type { ManagementStyle } from "../../shared/management.ts";
 
 export type Household = HouseholdResponse;
 
@@ -32,9 +33,18 @@ export function getCurrentHousehold(): Promise<HouseholdResult> {
   return call("/api/households/current");
 }
 
-/** POST /api/households */
-export function createHousehold(name: string): Promise<HouseholdResult> {
-  return post("/api/households", { name });
+/** POST /api/households, with who manages chores (SCRUM-105). */
+export function createHousehold(name: string, managementStyle: ManagementStyle): Promise<HouseholdResult> {
+  return post("/api/households", { name, managementStyle });
+}
+
+/** PUT /api/households/current/management-style (owner only; FORBIDDEN otherwise, SCRUM-105). */
+export function saveManagementStyle(managementStyle: ManagementStyle): Promise<HouseholdResult> {
+  return call("/api/households/current/management-style", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ managementStyle }),
+  });
 }
 
 /** POST /api/households/join */

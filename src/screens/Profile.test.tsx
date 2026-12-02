@@ -38,6 +38,9 @@ const household: Household = {
   createdAt: "2026-10-17T00:00:00.000Z",
   role: "owner",
   assignmentMethod: null,
+  managementStyle: "none",
+  managerId: null,
+  invitedUserIds: [],
   members: [
     { userId: "u-sarah", name: "Sarah Cameron", role: "owner", joinedAt: "2026-10-17T00:00:00.000Z", choreTypes: [] },
   ],
