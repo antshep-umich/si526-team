@@ -17,6 +17,8 @@ type OptionCardsProps<T extends string> = {
   hint?: ReactNode;
   /** A blocking error, shown under the cards. */
   error?: string | null;
+  /** Keep the label for screen readers only, when a heading above already says it. */
+  hideLabel?: boolean;
 };
 
 export default function OptionCards<T extends string>({
@@ -27,11 +29,12 @@ export default function OptionCards<T extends string>({
   disabled,
   hint,
   error,
+  hideLabel,
 }: OptionCardsProps<T>) {
   const id = useId();
   return (
     <div className={styles.group}>
-      <p id={`${id}-label`} className={styles.label}>
+      <p id={`${id}-label`} className={hideLabel ? styles.hiddenLabel : styles.label}>
         {label}
       </p>
       <div

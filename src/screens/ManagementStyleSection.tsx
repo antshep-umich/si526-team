@@ -48,7 +48,14 @@ export default function ManagementStyleSection({ household, onHouseholdChange }:
         </h2>
         <p className={styles.intro}>Who can edit and reassign {household.name}'s chores.</p>
       </div>
-      <OptionCards label="Who manages chores" options={MANAGEMENT_STYLES} value={style} onChange={setStyle} disabled={!isOwner} />
+      <OptionCards
+        label="Who manages chores"
+        hideLabel
+        options={MANAGEMENT_STYLES}
+        value={style}
+        onChange={setStyle}
+        disabled={!isOwner}
+      />
       {isOwner ? (
         <>
           <FormError message={error} />

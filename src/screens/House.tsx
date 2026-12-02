@@ -197,9 +197,16 @@ function HousemateRow({
         onClick={() => setOpen((was) => !was)}
       >
         <Avatar name={member.name} />
-        <span className={styles.name}>{member.name}</span>
-        {you && <span className={styles.you}>You</span>}
-        {manager && <Chip tone="success">Household manager</Chip>}
+        <span className={styles.nameBlock}>
+          <span className={styles.name}>{member.name}</span>
+          {(you || manager) && (
+            // Under the name, so a long name never wraps around the chip.
+            <span className={styles.tags}>
+              {you && <span className={styles.you}>You</span>}
+              {manager && <Chip tone="success">Household manager</Chip>}
+            </span>
+          )}
+        </span>
         <ThemedIcon name="chevronDown" className={`${styles.chevron} ${open ? styles.up : ""}`} />
       </button>
       <Collapse open={open} id={panelId} lazy>
