@@ -66,7 +66,7 @@
       "id": "AC12",
       "text": "User Action: The household manager clicks “Step down” in the House tab. Expected System Behavior: They are no longer household manager, and the top remaining nominee receives the invitation.",
       "verify": "test",
-      "note": "Stepping down also turns the manager's “Open to nomination” off, so the invitation goes to the top remaining nominee rather than straight back to them (builder's call, 2026-12-02)."
+      "note": "Team decision (Anthony, 2026-12-02): “Step down” is on the manager's own profile, not the House tab, in place of their “Open to nomination” switch. Stepping down also turns their nomination off, so the invitation goes to the top remaining nominee rather than straight back to them. Jira not updated yet."
     },
     {
       "id": "AC13",

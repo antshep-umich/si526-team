@@ -68,7 +68,7 @@ describe("electing a household manager", { tags: ["SCRUM-62"] }, () => {
     const card = owner.page.getByRole("region", { name: "Household manager" });
     await card.getByText("You have the most votes").waitFor();
     await card.getByRole("button", { name: "Become household manager" }).click();
-    await card.getByRole("button", { name: "Step down" }).waitFor();
+    await card.getByText("You", { exact: true }).waitFor();
 
     // The housemate sees the new manager with the chip on the House tab.
     await mate.page.reload();

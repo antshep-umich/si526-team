@@ -114,8 +114,8 @@ Above Housemates, as today, by style and state:
 - **Elect a manager, no manager**: "No Household Manager assigned" and **Become household manager**
   for every housemate (SCRUM-62 AC9; anyone can claim). For the housemate(s) with the most votes
   the card says so ("You have the most votes", "Your housemates voted for you…").
-- **Elect a manager, with a manager**: the manager's name. The manager sees **Step down**. A
-  housemate who has the invitation (they overtook the manager, AC4) sees Become household manager.
+- **Elect a manager, with a manager**: the manager's name. (Step down is on the manager's
+  profile only, Anthony 2026-12-02.) A housemate who has the invitation (they overtook the manager, AC4) sees Become household manager.
 - **No manager**: **no card at all**; the housemates list follows the header (Anthony).
 
 The manager's roster row has the "Household manager" chip (SCRUM-74 AC1), in every style that
@@ -163,7 +163,9 @@ opts out, or it stops applying (they lose the lead, or someone else accepts).
   adds the "most votes" wording and the notification.
 - **Accepting / claiming**: the person becomes manager; the previous manager (if any) loses it.
   One transaction, guarded so a second acceptance fails cleanly (AC6, anti-goal above).
-- **Step down** (manager, House tab): no manager; the top remaining nominee is invited (AC12).
+- **Step down** (on the manager's profile, in place of their Open to nomination switch;
+  Anthony, 2026-12-02): no manager, their nomination turns off, and the top remaining nominee is
+  invited (AC12).
 - **The manager leaves** (SCRUM-75) or deletes their account: no manager; the next nominee is
   invited, or the household is in the no-manager state (AC14).
 - Invitations are best **derived from votes** rather than stored, so they can't go stale (my call;

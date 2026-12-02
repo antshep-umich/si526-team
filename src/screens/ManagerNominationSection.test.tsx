@@ -7,14 +7,17 @@ import type { ManagerElection } from "../api/managerElection.ts";
 import { POLL_INTERVAL_MS } from "../usePolling.ts";
 import ManagerNominationSection, { NOMINATION_FAILED } from "./ManagerNominationSection.tsx";
 
-const { getManagerElection, setOpenToNomination, voteForManager, becomeManager, getCurrentHousehold } = vi.hoisted(() => ({
-  getManagerElection: vi.fn(),
-  setOpenToNomination: vi.fn(),
-  voteForManager: vi.fn(),
-  becomeManager: vi.fn(),
-  getCurrentHousehold: vi.fn(),
-}));
-vi.mock("../api/managerElection.ts", () => ({ getManagerElection, setOpenToNomination, voteForManager, becomeManager }));
+const { getManagerElection, setOpenToNomination, voteForManager, becomeManager, stepDown, getCurrentHousehold } = vi.hoisted(
+  () => ({
+    getManagerElection: vi.fn(),
+    setOpenToNomination: vi.fn(),
+    voteForManager: vi.fn(),
+    becomeManager: vi.fn(),
+    stepDown: vi.fn(),
+    getCurrentHousehold: vi.fn(),
+  }),
+);
+vi.mock("../api/managerElection.ts", () => ({ getManagerElection, setOpenToNomination, voteForManager, becomeManager, stepDown }));
 vi.mock("../api/households.ts", () => ({ getCurrentHousehold }));
 
 const election: ManagerElection = {
@@ -188,7 +191,7 @@ describe("Your role in the election", { tags: ["SCRUM-62"] }, () => {
     await userEvent.click(await screen.findByRole("button", { name: "Become household manager" }));
 
     expect(becomeManager).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText("You can step down from the House tab.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Step down" })).toBeInTheDocument();
     expect(onHouseholdChange).toHaveBeenCalledWith(household);
   });
 
@@ -196,9 +199,36 @@ describe("Your role in the election", { tags: ["SCRUM-62"] }, () => {
     getManagerElection.mockResolvedValue(ready({ ...election, managerId: "u-sarah" }));
     renderSection();
 
-    expect(await screen.findByText("You can step down from the House tab.")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Step down" })).toBeInTheDocument();
     expect(screen.getByText("Household manager", { selector: "span" })).toBeInTheDocument();
+    // Step down takes the place of Open to nomination, after the ballot.
+    expect(screen.queryByRole("switch", { name: "Open to nomination" })).not.toBeInTheDocument();
+    const row = screen.getByRole("button", { name: /^Your vote/ });
+    expect(row.compareDocumentPosition(screen.getByRole("button", { name: "Step down" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Become household manager" })).not.toBeInTheDocument();
+  });
+
+  it("AC12: the manager steps down here, on their profile, and the household refreshes", async () => {
+    const household = { id: "h1" };
+    getManagerElection.mockResolvedValue(ready({ ...election, managerId: "u-sarah" }));
+    stepDown.mockResolvedValue(ready({ ...election, managerId: null }));
+    getCurrentHousehold.mockResolvedValue({ ok: true, household });
+    renderSection();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Step down" }));
+
+    expect(stepDown).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("No Household Manager assigned")).toBeInTheDocument();
+    expect(onHouseholdChange).toHaveBeenCalledWith(household);
+  });
+
+  it("AC12: only the manager has Step down; everyone else has Open to nomination", async () => {
+    getManagerElection.mockResolvedValue(ready({ ...election, managerId: "u-cleo" }));
+    renderSection();
+
+    await yourVote();
+    expect(screen.queryByRole("button", { name: "Step down" })).not.toBeInTheDocument();
+    expect(toggle()).toBeInTheDocument();
   });
 
   it("with someone else managing and no invitation, there's nothing to accept", async () => {

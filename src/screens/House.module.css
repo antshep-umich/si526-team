@@ -57,10 +57,6 @@
   color: var(--color-text-default);
 }
 
-.stepDown {
-  align-self: flex-start;
-}
-
 .roleError {
   font: var(--type-field-label);
   color: var(--color-error-text);

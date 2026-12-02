@@ -1,12 +1,11 @@
 import { useEffect, useId, useState } from "react";
 import type { HouseholdMember } from "../../shared/api.ts";
 import { getCurrentHousehold, type Household } from "../api/households.ts";
-import { becomeManager, stepDown, type ManagerElectionResult } from "../api/managerElection.ts";
+import { becomeManager } from "../api/managerElection.ts";
 import Avatar from "../components/Avatar.tsx";
 import Button from "../components/Button.tsx";
 import Chip from "../components/Chip.tsx";
 import Collapse from "../components/Collapse.tsx";
-import { DetailsLink } from "../components/DetailsPanel.tsx";
 import ThemedIcon from "../components/ThemedIcon.tsx";
 import { useToast } from "../components/Toast.tsx";
 import { inviteLink } from "../inviteLink.ts";
@@ -221,7 +220,8 @@ function HousemateRow({
  * (placeholder). Who manages: the owner ("Owner manages", no buttons) or the elected manager,
  * or "No Household Manager assigned". In an election, "Become household manager" for everyone
  * while there's no manager (AC9) and for whoever is invited (AC3, AC4), with "You have the most
- * votes" for them; "Step down" for the manager (AC12). Not shown with "No manager".
+ * votes" for them. Step down is on the manager's profile only (Anthony, 2026-12-02). Not
+ * shown with "No manager".
  */
 function ManagerCard({
   household,
@@ -238,12 +238,11 @@ function ManagerCard({
   const election = household.managementStyle === "election";
   const invited = election && household.invitedUserIds.includes(userId);
   const canBecome = election && household.managerId !== userId && (household.managerId === null || invited);
-  const canStepDown = election && household.managerId === userId;
 
-  async function change(write: () => Promise<ManagerElectionResult>) {
+  async function become() {
     setBusy(true);
     setError(null);
-    const result = await write();
+    const result = await becomeManager();
     // Someone else became manager first (or the style changed): show the household as it is now.
     if (!result.ok && result.code !== "MANAGER_ROLE_UNAVAILABLE") setError(ROLE_CHANGE_FAILED);
     const fresh = await getCurrentHousehold();
@@ -278,14 +277,9 @@ function ManagerCard({
         </div>
       )}
       {canBecome && (
-        <Button fullWidth onClick={() => change(becomeManager)} disabled={busy}>
+        <Button fullWidth onClick={become} disabled={busy}>
           Become household manager
         </Button>
-      )}
-      {canStepDown && (
-        <DetailsLink className={styles.stepDown} onClick={() => change(stepDown)} disabled={busy}>
-          Step down
-        </DetailsLink>
       )}
       {error && (
         <p className={styles.roleError} role="alert">

@@ -13,13 +13,12 @@ import { POLL_INTERVAL_MS } from "../usePolling.ts";
 import House from "./House.tsx";
 import { joinedDate, preferredChoreLabels, weekSummary } from "./HousemateDetails.tsx";
 
-const { getCurrentHousehold, listChores, becomeManager, stepDown } = vi.hoisted(() => ({
+const { getCurrentHousehold, listChores, becomeManager } = vi.hoisted(() => ({
   getCurrentHousehold: vi.fn(),
   listChores: vi.fn(),
   becomeManager: vi.fn(),
-  stepDown: vi.fn(),
 }));
-vi.mock("../api/managerElection.ts", () => ({ becomeManager, stepDown }));
+vi.mock("../api/managerElection.ts", () => ({ becomeManager }));
 vi.mock("../api/households.ts", () => ({ getCurrentHousehold }));
 vi.mock("../api/chores.ts", () => ({ listChores, completeChore: vi.fn(), undoChore: vi.fn() }));
 
@@ -428,19 +427,12 @@ describe("The House tab's household manager card", { tags: ["SCRUM-62"] }, () =>
     expect(within(card).getByRole("button", { name: "Become household manager" })).toBeInTheDocument();
   });
 
-  it("AC12: only the household manager can step down", async () => {
-    stepDown.mockResolvedValue({ ok: true, election: {} });
+  it("the House tab has no Step down, even for the manager: that's on their profile (Anthony, 2026-12-02)", async () => {
     renderHouse(election("u-ana"));
 
-    await userEvent.click(within(await managerCard()).getByRole("button", { name: "Step down" }));
-
-    expect(stepDown).toHaveBeenCalledTimes(1);
-  });
-
-  it("AC12: a housemate who isn't the manager can't step down", async () => {
-    renderHouse(election("u-sam"));
-
-    expect(within(await managerCard()).queryByRole("button", { name: "Step down" })).not.toBeInTheDocument();
+    const card = await managerCard();
+    expect(card).toHaveTextContent("Ana Lopez");
+    expect(within(card).queryByRole("button", { name: "Step down" })).not.toBeInTheDocument();
   });
 
   it('AC15: a role change that fails says "Something went wrong. Please try again."', async () => {

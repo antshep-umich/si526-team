@@ -4,6 +4,7 @@ import {
   becomeManager,
   getManagerElection,
   setOpenToNomination,
+  stepDown,
   voteForManager,
   type ManagerElection,
 } from "../api/managerElection.ts";
@@ -21,8 +22,9 @@ import { FormError } from "./Screen.tsx";
 // (SCRUM-105). Top to bottom: your role, if any (the invitation with "Become household
 // manager", AC3, AC9, and no Decline: turning nomination off is how you say no, Anthony,
 // 2026-12-02; or that you're the manager); "Your vote", one row that drops down the ballot
-// (AC1), where tapping a whole row moves your vote; then "Open to nomination" (AC2). Not in
-// Figma yet (placeholder, mockup chosen by Anthony 2026-12-02).
+// (AC1), where tapping a whole row moves your vote; then "Open to nomination" (AC2), which for
+// the manager is "Step down" instead (AC12; only here, not on the House tab: Anthony,
+// 2026-12-02). Not in Figma yet (placeholder, mockup chosen by Anthony 2026-12-02).
 
 /** The story's words for a vote or setting that didn't save (AC15). */
 export const NOMINATION_FAILED = "Something went wrong. Please try again.";
@@ -94,12 +96,13 @@ export default function ManagerNominationSection({ userId, householdName, onHous
   const myChoice = election?.nominees.find((n) => n.userId === election.myVote) ?? null;
   const invited = election?.invitedUserIds.includes(userId) ?? false;
 
-  /** "Become household manager" (AC6, AC9); the household changes, so App reloads it. */
-  async function become() {
-    if (!(await save(becomeManager))) return;
+  /** "Become household manager" (AC6, AC9) or "Step down" (AC12): the household changes, so App reloads it. */
+  async function changeRole(write: typeof becomeManager) {
+    if (!(await save(write))) return;
     const fresh = await getCurrentHousehold();
     if (fresh.ok) onHouseholdChange(fresh.household);
   }
+  const manager = election?.managerId === userId;
 
   return (
     <section className={styles.section} aria-labelledby={`${id}-heading`}>
@@ -134,12 +137,11 @@ export default function ManagerNominationSection({ userId, householdName, onHous
       )}
       {election && (
         <>
-          {election.managerId === userId ? (
+          {manager ? (
             <div className={ballot.card}>
               <p className={ballot.cardTitle}>
                 You <Chip tone="success">Household manager</Chip>
               </p>
-              <p className={ballot.cardText}>You can step down from the House tab.</p>
             </div>
           ) : (
             (invited || election.managerId === null) && (
@@ -150,7 +152,7 @@ export default function ManagerNominationSection({ userId, householdName, onHous
                     Your housemates voted for you. Do you want to manage {householdName}'s chores?
                   </p>
                 )}
-                <Button fullWidth onClick={become} disabled={saving}>
+                <Button fullWidth onClick={() => changeRole(becomeManager)} disabled={saving}>
                   Become household manager
                 </Button>
                 {invited && <p className={ballot.hint}>Not interested? Turn off Open to nomination below.</p>}
@@ -210,30 +212,47 @@ export default function ManagerNominationSection({ userId, householdName, onHous
             </Collapse>
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={election.openToNomination}
-            aria-labelledby={`${id}-open-label`}
-            aria-describedby={`${id}-open-hint`}
-            className={styles.switchRow}
-            disabled={saving}
-            onClick={() => save(() => setOpenToNomination(!election.openToNomination))}
-          >
-            <span className={styles.switchText}>
-              <span id={`${id}-open-label`} className={styles.label}>
-                Open to nomination
+          {manager ? (
+            // Not in Figma yet (placeholder): where Open to nomination is for everyone else.
+            <div className={ballot.stepDown}>
+              <Button
+                variant="outline"
+                onClick={() => changeRole(stepDown)}
+                disabled={saving}
+                aria-describedby={`${id}-step-down`}
+              >
+                Step down
+              </Button>
+              <p id={`${id}-step-down`} className={ballot.hint}>
+                You'll stop managing chores and won't be open to nomination. The next nominee is invited.
+              </p>
+            </div>
+          ) : (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={election.openToNomination}
+              aria-labelledby={`${id}-open-label`}
+              aria-describedby={`${id}-open-hint`}
+              className={styles.switchRow}
+              disabled={saving}
+              onClick={() => save(() => setOpenToNomination(!election.openToNomination))}
+            >
+              <span className={styles.switchText}>
+                <span id={`${id}-open-label`} className={styles.label}>
+                  Open to nomination
+                </span>
+                <span id={`${id}-open-hint`} className={styles.methodDescription}>
+                  {election.openToNomination
+                    ? `Housemates can vote for you. You have ${votesLabel(myVotes)}.`
+                    : "Housemates can't vote for you."}
+                </span>
               </span>
-              <span id={`${id}-open-hint`} className={styles.methodDescription}>
-                {election.openToNomination
-                  ? `Housemates can vote for you. You have ${votesLabel(myVotes)}.`
-                  : "Housemates can't vote for you."}
+              <span className={styles.switchTrack} aria-hidden="true">
+                <span className={styles.switchThumb} />
               </span>
-            </span>
-            <span className={styles.switchTrack} aria-hidden="true">
-              <span className={styles.switchThumb} />
-            </span>
-          </button>
+            </button>
+          )}
           <FormError message={error} />
         </>
       )}
