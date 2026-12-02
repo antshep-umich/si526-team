@@ -24,6 +24,48 @@
   background: var(--color-surface-card);
 }
 
+/*
+ * Household manager (SCRUM-74 AC3, SCRUM-62): the manager's avatar and name under a small
+ * label (an empty avatar while there's none), then the invitation and its button, or Step
+ * down. Not in Figma yet (placeholder).
+ */
+.managerCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.managerCard .manager {
+  padding: 0;
+}
+
+.invitation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.invitationTitle {
+  font: var(--type-chore-name);
+  color: var(--color-text-default);
+}
+
+.invitationText {
+  font: var(--type-small);
+  color: var(--color-text-default);
+}
+
+.stepDown {
+  align-self: flex-start;
+}
+
+.roleError {
+  font: var(--type-field-label);
+  color: var(--color-error-text);
+}
+
 /* Household manager: one line under a small label, with an empty avatar. */
 .manager {
   display: flex;

@@ -239,7 +239,13 @@ function SignedIn({ userId }: { userId: string }) {
         );
         break;
       case "house":
-        content = <House userId={userId} onOpenProfile={() => setView({ name: "profile", from: "house" })} />;
+        content = (
+          <House
+            userId={userId}
+            onOpenProfile={() => setView({ name: "profile", from: "house" })}
+            onHouseholdChange={(next) => setState({ status: "ready", household: next })}
+          />
+        );
         break;
       case "profile":
         content = (

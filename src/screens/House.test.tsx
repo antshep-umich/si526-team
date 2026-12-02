@@ -13,7 +13,13 @@ import { POLL_INTERVAL_MS } from "../usePolling.ts";
 import House from "./House.tsx";
 import { joinedDate, preferredChoreLabels, weekSummary } from "./HousemateDetails.tsx";
 
-const { getCurrentHousehold, listChores } = vi.hoisted(() => ({ getCurrentHousehold: vi.fn(), listChores: vi.fn() }));
+const { getCurrentHousehold, listChores, becomeManager, stepDown } = vi.hoisted(() => ({
+  getCurrentHousehold: vi.fn(),
+  listChores: vi.fn(),
+  becomeManager: vi.fn(),
+  stepDown: vi.fn(),
+}));
+vi.mock("../api/managerElection.ts", () => ({ becomeManager, stepDown }));
 vi.mock("../api/households.ts", () => ({ getCurrentHousehold }));
 vi.mock("../api/chores.ts", () => ({ listChores, completeChore: vi.fn(), undoChore: vi.fn() }));
 
@@ -38,15 +44,25 @@ const household: Household = {
   members: [member("u-sam", "Sam Ito"), member("u-ana", "Ana Lopez"), member("u-priya", "Priya Shah")],
 };
 
-function renderHouse() {
+function renderHouse(shown?: Household) {
+  if (shown) getCurrentHousehold.mockResolvedValue({ ok: true, household: shown });
   const onOpenProfile = vi.fn();
+  const onHouseholdChange = vi.fn();
   render(
     <ToastProvider>
-      <House userId="u-ana" onOpenProfile={onOpenProfile} />
+      <House userId="u-ana" onOpenProfile={onOpenProfile} onHouseholdChange={onHouseholdChange} />
     </ToastProvider>,
   );
-  return { onOpenProfile };
+  return { onOpenProfile, onHouseholdChange };
 }
+
+const managerCard = () => screen.findByRole("region", { name: "Household manager" });
+const election = (managerId: string | null, invitedUserIds: string[] = []): Household => ({
+  ...household,
+  managementStyle: "election",
+  managerId,
+  invitedUserIds,
+});
 
 const housemates = () => screen.getByRole("list");
 
@@ -96,28 +112,29 @@ describe("House page", { tags: ["SCRUM-74"] }, () => {
     expect(sam).toHaveAttribute("aria-expanded", "false");
   });
 
-  // Skipped until SCRUM-62 adds the button (AC3's note, README Conflicts row 35). Run it then.
-  it.skip('AC3: with no manager, the card shows "No Household Manager assigned" and a "Become household manager" button', async () => {
-    renderHouse();
+  it('AC3: with no manager, the card shows "No Household Manager assigned" and a "Become household manager" button', async () => {
+    renderHouse(election(null));
 
-    const card = await screen.findByRole("region", { name: "Household manager" });
+    const card = await managerCard();
     expect(card).toHaveTextContent("No Household Manager assigned");
     expect(within(card).getByRole("button", { name: "Become household manager" })).toBeInTheDocument();
   });
 
-  it('shows "No Household Manager assigned" on the manager card until there are managers', async () => {
-    renderHouse();
+  it("AC3: the card shows the household manager", async () => {
+    renderHouse(election("u-sam"));
 
-    expect(await screen.findByRole("region", { name: "Household manager" })).toHaveTextContent(
-      "Household managerNo Household Manager assigned",
-    );
+    const card = await managerCard();
+    expect(card).toHaveTextContent("Household managerSam Ito");
+    expect(within(card).queryByRole("button", { name: "Become household manager" })).not.toBeInTheDocument();
   });
 
-  it("gives no one the Household manager chip while there are no managers", async () => {
-    renderHouse();
+  it("AC1: the household manager has the Household manager chip in the roster", async () => {
+    renderHouse(election("u-sam"));
 
     await screen.findByRole("list");
-    expect(within(housemates()).queryByText("Household manager")).not.toBeInTheDocument();
+    const rows = within(housemates()).getAllByRole("listitem");
+    expect(within(rows[1]!).getByText("Household manager")).toBeInTheDocument();
+    expect(within(rows[0]!).queryByText("Household manager")).not.toBeInTheDocument();
   });
 
   it('AC4: "Invite housemates" shows the invite code with a share button', async () => {
@@ -377,5 +394,96 @@ describe("A housemate's dropdown", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("We couldn’t load this week’s chores. Please try again.");
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("No chores due")).toBeInTheDocument();
+  });
+});
+
+describe("The House tab's household manager card", { tags: ["SCRUM-62"] }, () => {
+  it("AC9: with no manager, anyone can become it, and the house refreshes", async () => {
+    becomeManager.mockResolvedValue({ ok: true, election: {} });
+    const { onHouseholdChange } = renderHouse(election(null));
+    const card = await managerCard();
+    const now = election("u-ana");
+    getCurrentHousehold.mockResolvedValue({ ok: true, household: now });
+
+    await userEvent.click(within(card).getByRole("button", { name: "Become household manager" }));
+
+    expect(becomeManager).toHaveBeenCalledTimes(1);
+    expect(await managerCard()).toHaveTextContent("Ana Lopez");
+    expect(onHouseholdChange).toHaveBeenCalledWith(now);
+  });
+
+  it("AC3: the housemate with the most votes is told so on the card", async () => {
+    renderHouse(election(null, ["u-ana"]));
+
+    const card = await managerCard();
+    expect(card).toHaveTextContent("You have the most votes");
+    expect(card).toHaveTextContent("Your housemates voted for you. Do you want to manage Maple St House's chores?");
+  });
+
+  it("AC4: with a manager, a housemate with more votes is invited to take over", async () => {
+    renderHouse(election("u-sam", ["u-ana"]));
+
+    const card = await managerCard();
+    expect(card).toHaveTextContent("Sam Ito");
+    expect(within(card).getByRole("button", { name: "Become household manager" })).toBeInTheDocument();
+  });
+
+  it("AC12: only the household manager can step down", async () => {
+    stepDown.mockResolvedValue({ ok: true, election: {} });
+    renderHouse(election("u-ana"));
+
+    await userEvent.click(within(await managerCard()).getByRole("button", { name: "Step down" }));
+
+    expect(stepDown).toHaveBeenCalledTimes(1);
+  });
+
+  it("AC12: a housemate who isn't the manager can't step down", async () => {
+    renderHouse(election("u-sam"));
+
+    expect(within(await managerCard()).queryByRole("button", { name: "Step down" })).not.toBeInTheDocument();
+  });
+
+  it('AC15: a role change that fails says "Something went wrong. Please try again."', async () => {
+    becomeManager.mockResolvedValue({ ok: false, code: "NETWORK_ERROR" });
+    renderHouse(election(null));
+
+    await userEvent.click(within(await managerCard()).getByRole("button", { name: "Become household manager" }));
+
+    expect(await screen.findByText("Something went wrong. Please try again.")).toBeInTheDocument();
+  });
+
+  it("when someone else became manager first, it shows who, without an error", async () => {
+    becomeManager.mockResolvedValue({ ok: false, code: "MANAGER_ROLE_UNAVAILABLE" });
+    renderHouse(election(null));
+    const card = await managerCard();
+    getCurrentHousehold.mockResolvedValue({ ok: true, household: election("u-sam") });
+
+    await userEvent.click(within(card).getByRole("button", { name: "Become household manager" }));
+
+    expect(await managerCard()).toHaveTextContent("Sam Ito");
+    expect(screen.queryByText("Something went wrong. Please try again.")).not.toBeInTheDocument();
+  });
+});
+
+describe("The House tab in each management style", { tags: ["SCRUM-105"] }, () => {
+  it("AC2: in Owner manages, the card shows the owner, with no buttons", async () => {
+    const owned: Household = {
+      ...household,
+      managementStyle: "owner",
+      managerId: "u-sam",
+      members: [{ ...member("u-sam", "Sam Ito"), role: "owner" }, member("u-ana", "Ana Lopez")],
+    };
+    renderHouse(owned);
+
+    const card = await managerCard();
+    expect(card).toHaveTextContent("Sam Ito");
+    expect(within(card).queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("AC4: in No manager, there's no manager card", async () => {
+    renderHouse({ ...household, managementStyle: "none" });
+
+    await screen.findByRole("list");
+    expect(screen.queryByRole("region", { name: "Household manager" })).not.toBeInTheDocument();
   });
 });
