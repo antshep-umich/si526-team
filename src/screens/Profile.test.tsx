@@ -28,6 +28,8 @@ vi.mock("../auth.ts", () => ({ authClient: { useSession, updateUser } }));
 vi.mock("../api/preferences.ts", () => ({ getChorePreferences, saveChorePreferences, saveAssignmentMethod }));
 vi.mock("../api/households.ts", () => ({ getCurrentHousehold, leaveHousehold }));
 vi.mock("../components/Toast.tsx", () => ({ useToast: () => showToast }));
+// SCRUM-62's section has its own tests (ManagerNominationSection.test.tsx).
+vi.mock("./ManagerNominationSection.tsx", () => ({ default: () => null }));
 
 const household: Household = {
   id: "h1",

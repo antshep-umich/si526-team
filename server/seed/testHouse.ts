@@ -211,7 +211,7 @@ export async function seedTestHouse(today = teamToday()): Promise<{ inviteCode: 
 
       for (const person of PEOPLE) {
         const { role, choreTypes, weeklyWorkload } = TEST_PEOPLE[person];
-        const data = { householdId: household.id, role, choreTypes: [...choreTypes], weeklyWorkload, noticesSeenAt: new Date() };
+        const data = { householdId: household.id, role, choreTypes: [...choreTypes], weeklyWorkload, noticesSeenAt: new Date(), openToNomination: true, managerVoteForId: null };
         await tx.membership.upsert({ where: { userId: ids[person] }, update: data, create: { userId: ids[person], ...data } });
       }
 

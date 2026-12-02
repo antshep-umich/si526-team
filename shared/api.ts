@@ -68,6 +68,34 @@ export interface NoticesSeenRequest {
   through: string;
 }
 
+/** SCRUM-62: a housemate who is open to nomination for household manager. */
+export interface ManagerNominee {
+  userId: string;
+  name: string;
+  /** How many members of the household vote for them now. */
+  votes: number;
+}
+
+/** Body of every /api/households/current/manager-election response, as seen by the signed-in member. */
+export interface ManagerElectionResponse {
+  /** Whether housemates can vote for you ("Open to nomination" on your profile). */
+  openToNomination: boolean;
+  /** Who you vote for (their userId), or null. */
+  myVote: string | null;
+  /** Everyone open to nomination, you included if you are, oldest member first. */
+  nominees: ManagerNominee[];
+}
+
+/** Body of PUT /api/households/current/manager-election/open-to-nomination. */
+export interface OpenToNominationRequest {
+  openToNomination: boolean;
+}
+
+/** Body of PUT /api/households/current/manager-election/vote. null takes your vote back. */
+export interface ManagerVoteRequest {
+  nomineeId: string | null;
+}
+
 export const HOUSEHOLD_NAME_MAX_LENGTH = 60;
 
 /** Returns the trimmed name, or null if it isn't 1 to 60 characters of text. */

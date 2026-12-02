@@ -79,6 +79,8 @@ export const db = {
       choreTypes: [],
       weeklyWorkload: null,
       noticesSeenAt: now,
+      openToNomination: true,
+      managerVoteForId: null,
     };
     db.memberships.push(row);
     return row;
@@ -126,6 +128,9 @@ export const removeMembership: typeof membershipsModel.removeMembership = async 
   for (const chore of db.chores) {
     if (chore.householdId === householdId && chore.assigneeId === userId && !chore.completedAt) chore.assigneeId = null;
   }
+  for (const m of db.memberships) {
+    if (m.householdId === householdId && m.managerVoteForId === userId) m.managerVoteForId = null;
+  }
   db.notices.push({
     id: `notice-${db.notices.length + 1}`,
     householdId,
@@ -141,6 +146,28 @@ export const setNoticesSeen: typeof membershipsModel.setNoticesSeen = async (use
   if (!row) throw new Error("No Membership found");
   row.noticesSeenAt = seenAt;
   return row;
+};
+
+export const setOpenToNomination: typeof membershipsModel.setOpenToNomination = async (userId, open) => {
+  const row = db.memberships.find((m) => m.userId === userId);
+  if (!row) throw new Error("No Membership found");
+  row.openToNomination = open;
+  if (!open) {
+    for (const m of db.memberships) {
+      if (m.householdId === row.householdId && m.managerVoteForId === userId) m.managerVoteForId = null;
+    }
+  }
+  return row;
+};
+
+export const setManagerVote: typeof membershipsModel.setManagerVote = async (userId, householdId, nomineeId) => {
+  if (nomineeId !== null && !db.memberships.some((m) => m.userId === nomineeId && m.householdId === householdId && m.openToNomination)) {
+    return false;
+  }
+  const row = db.memberships.find((m) => m.userId === userId);
+  if (!row) throw new Error("No Membership found");
+  row.managerVoteForId = nomineeId;
+  return true;
 };
 
 // models/notices.ts

@@ -188,6 +188,8 @@ Better Auth reads and writes its own tables: `user`, `session`, `account` and `v
 | role | enum: `owner`, `member` | the owner can regenerate the invite code and remove members |
 | joinedAt | timestamp | |
 | noticesSeenAt | timestamp | household notices up to here have been shown to them; starts at joining (SCRUM-75) |
+| openToNomination | boolean, default true | housemates can vote for them as household manager (SCRUM-62). Turning it off clears every vote for them |
+| managerVoteForId | FK → user, nullable | their one vote for household manager (SCRUM-62). Cleared when that person opts out or leaves the household; `SET NULL` if their account is deleted. Migration `20261130120000_add_manager_nomination` |
 | | | unique on `userId` in the MVP (one household per user). Leaving deletes the row (SCRUM-75); rejoining makes a new one |
 
 **Chore** (migration `20261029032115_add_chores`)
@@ -251,6 +253,9 @@ Every route except `/api/auth/*` and `/api/health` requires a session. **Authori
 | GET | `/api/households/current/notices` | `{ notices }`: the household notices the caller hasn't seen, oldest first (SCRUM-75 AC8). The app checks every 10 s |
 | PUT | `/api/households/current/notices/seen` | `{ through }` (an ISO timestamp, the newest notice shown): those notices won't come back |
 | GET, PUT | `/api/households/current/preferences` | the caller's own chore preferences (SCRUM-72): `{ choreTypes, weeklyWorkload }`, ids from `shared/preferences.ts` |
+| GET | `/api/households/current/manager-election` | SCRUM-62: `{ openToNomination, myVote, nominees: [{ userId, name, votes }] }`: the caller's own setting and vote, and every member open to nomination (the caller too), oldest first. The profile checks every 10 s |
+| PUT | `/api/households/current/manager-election/open-to-nomination` | `{ openToNomination }` (true or false). Off clears every vote for the caller; their own vote stays. Returns the election |
+| PUT | `/api/households/current/manager-election/vote` | `{ nomineeId }`: a housemate open to nomination, or null to take the vote back. One vote per member, changeable any time. `NOMINEE_NOT_AVAILABLE` (422) for yourself or anyone else. Returns the election |
 | PUT | `/api/households/current/assignment-method` | how the household's chores get assigned, `{ assignmentMethod }` (owner only; SCRUM-72). Returns the household |
 | POST | `/api/auth/update-user` | Better Auth: change your name (SCRUM-72). Our hook keeps the sign-up name rule and answers `NAME_REQUIRED` for a blank name |
 | GET | `/api/chores?since=YYYY-MM-DD` | the household's chores: every open one, plus those done or due since `since` (the app sends the Monday of this week). Without `since`, the last 8 days |
@@ -283,7 +288,7 @@ Named in `shared/httpStatus.ts` (`HttpStatus.CREATED` rather than `201`) and use
 |---|---|
 | `POST /api/households` | **201 Created**, with `Location: /api/households/current` |
 | `POST /api/households/join` | **201 Created** with `Location` when it adds the user; **200 OK** when they were already in that household (a repeat tap) |
-| `GET /api/households/current`, `POST …/invite-code`, `GET` and `PUT …/preferences`, `PUT …/assignment-method`, `GET …/notices`, `GET /api/health` | **200 OK** |
+| `GET /api/households/current`, `POST …/invite-code`, `GET` and `PUT …/preferences`, `PUT …/assignment-method`, `GET …/notices`, `GET …/manager-election` and its two `PUT`s, `GET /api/health` | **200 OK** |
 | `POST /api/chores` | **201 Created**, with `Location: /api/chores/<id>` |
 | `GET /api/chores`, `GET /api/chores/history`, `GET` and `PATCH /api/chores/:id`, `POST` and `DELETE /api/chores/:id/complete` | **200 OK**, with the chore (or `{ chores }`) |
 | `POST /api/password-reset`, `DELETE /api/households/current/membership`, `PUT …/notices/seen` | **204 No Content** |
@@ -300,7 +305,7 @@ Named in `shared/httpStatus.ts` (`HttpStatus.CREATED` rather than `201`) and use
 | **409 Conflict** | The request clashes with the current state | `ALREADY_IN_HOUSEHOLD` |
 | **413 Content Too Large** | The body is over the size limit | `PAYLOAD_TOO_LARGE` |
 | **415 Unsupported Media Type** | A body that isn't JSON | `UNSUPPORTED_MEDIA_TYPE` |
-| **422 Unprocessable Content** | Well-formed JSON whose values break a rule, including values that point at nothing (an unknown invite code or email) | `VALIDATION_ERROR`, `PASSWORD_INVALID`, `INVITE_CODE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `DUE_DATE_IN_PAST`, `ASSIGNEE_NOT_IN_HOUSEHOLD` |
+| **422 Unprocessable Content** | Well-formed JSON whose values break a rule, including values that point at nothing (an unknown invite code or email) | `VALIDATION_ERROR`, `PASSWORD_INVALID`, `INVITE_CODE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `DUE_DATE_IN_PAST`, `ASSIGNEE_NOT_IN_HOUSEHOLD`, `NOMINEE_NOT_AVAILABLE` |
 | **429 Too Many Requests** | Too many sign-ins or sign-ups (Better Auth's limit) | (Better Auth's own body) |
 | **500 Internal Server Error** | A bug or an unexpected failure; details go to the server log, never the response | `INTERNAL_ERROR` |
 | **503 Service Unavailable** | `GET /api/health` couldn't reach the database | `DATABASE_UNAVAILABLE` |
