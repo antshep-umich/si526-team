@@ -2,6 +2,7 @@
 // (TECH_SPEC sections 5 and 6, Jira SCRUM-6, 7 and 8).
 
 import type { ChoreType } from "./preferences.js";
+import type { ManagementStyle } from "./management.js";
 
 export const CHORE_NAME_MAX_LENGTH = 60;
 export const CHORE_NOTES_MAX_LENGTH = 200;
@@ -51,18 +52,13 @@ export interface NewChoreRequest {
 export type EditChoreRequest = NewChoreRequest;
 
 /**
- * Who may edit a chore: the household owner or whoever added it, and anyone while it's
- * unassigned, so a chore left by someone who moved out can be picked up (SCRUM-75 AC4,
- * Anthony, 2026-11-22). The owner and creator are a stand-in until household managers
- * exist (SCRUM-62), which will make it the manager (Anthony, 2026-11-19; TECH_SPEC
- * section 11). The app hides the pencil; the API checks too.
+ * Who may edit and reassign a chore (SCRUM-105, SCRUM-62 AC10–AC11): anyone in a household
+ * with no manager, otherwise only the household manager, so nobody while an election household
+ * has none. It replaces the owner-or-creator rule (and anyone for an unassigned chore). The
+ * app hides the pencil; the API checks too.
  */
-export function canEditChore(
-  chore: { creatorId: string | null; assigneeId: string | null },
-  user: { userId: string; role: "owner" | "member" },
-): boolean {
-  if (chore.assigneeId === null || user.role === "owner") return true;
-  return chore.creatorId !== null && chore.creatorId === user.userId;
+export function canEditChore(household: { managementStyle: ManagementStyle; managerId: string | null }, userId: string): boolean {
+  return household.managementStyle === "none" || household.managerId === userId;
 }
 
 /** Returns the trimmed name, or null if it isn't 1 to 60 characters of text. */

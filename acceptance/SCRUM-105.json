@@ -1,0 +1,77 @@
+{
+  "story": "SCRUM-105",
+  "title": "Set household management preferences on creation and after",
+  "epic": { "key": "SCRUM-1", "title": "Chore Tracking" },
+  "criteria": [
+    {
+      "id": "AC1",
+      "text": "User Action: Opens “Create Household.” Expected System Behavior: Under the household name, a “Who manages chores” choice lists three options, none of them selected: “Owner manages: Only the household owner edits and reassigns chores.”, “Elect a manager: Housemates vote. Only the manager edits and reassigns chores.”, “No manager: Anyone can edit and reassign any chore.” Selecting anywhere on an option selects it and highlights it. The hint “You can change this later on your profile.” appears below.",
+      "verify": "test"
+    },
+    {
+      "id": "AC2",
+      "text": "User Action: Creates the household with “Owner manages.” Expected System Behavior: The owner is the household manager. Only the owner can edit and reassign chores. The House tab’s manager card shows the owner’s name. Profiles have no “Household manager” voting section.",
+      "verify": "test"
+    },
+    {
+      "id": "AC3",
+      "text": "User Action: Creates the household with “Elect a manager.” Expected System Behavior: The household starts with no manager. Housemates choose one by voting (see SCRUM-62), and profiles show the “Household manager” voting section.",
+      "verify": "test"
+    },
+    {
+      "id": "AC4",
+      "text": "User Action: Creates the household with “No manager.” Expected System Behavior: Any housemate can edit and reassign any chore. The House tab shows no manager card. Profiles show neither the “Household manager” voting section nor “Set household manager preferences.”",
+      "verify": "test"
+    },
+    {
+      "id": "AC5",
+      "text": "System state: Any of the three options. Expected System Behavior: Any housemate can add a chore and choose its first assignee (see SCRUM-6).",
+      "verify": "test"
+    },
+    {
+      "id": "AC6",
+      "text": "User Action: Opens their profile. Expected System Behavior: A “Who manages chores” section shows the household’s current choice. The owner can change it and save. Other housemates see it as read only, with “Only the household owner can change this.”",
+      "verify": "test"
+    },
+    {
+      "id": "AC7",
+      "text": "User Action: The owner selects a different option and clicks “Save.” Expected System Behavior: The change applies right away for everyone. The owner sees “Household preferences saved.” Housemates are notified: “[Name] changed who manages chores.”",
+      "verify": "test"
+    },
+    {
+      "id": "AC8",
+      "text": "User Action: The owner changes to “Owner manages.” Expected System Behavior: The owner becomes household manager. A previous manager, if any, loses the role and is notified.",
+      "verify": "test"
+    },
+    {
+      "id": "AC9",
+      "text": "User Action: The owner changes away from “Elect a manager.” Expected System Behavior: Votes and “Open to nomination” choices are kept but hidden, and they no longer count.",
+      "verify": "test"
+    },
+    {
+      "id": "AC10",
+      "text": "User Action: The owner changes to “Elect a manager.” Expected System Behavior: The household starts with no manager. Any kept votes count again (see SCRUM-62).",
+      "verify": "test"
+    },
+    {
+      "id": "AC11",
+      "text": "User Action: The household manager opens their profile. Expected System Behavior: The “Set household manager preferences” section shows the “Assigned method” (Rotate evenly, Match preferences, Manager assigns). Only the manager sees this section and can save it. Automatic assignment comes in a later story.",
+      "verify": "test"
+    },
+    {
+      "id": "AC12",
+      "text": "System state: The owner leaves the household (see SCRUM-75). Expected System Behavior: The housemate who has been in the household longest becomes owner. In an “Owner manages” household they also become household manager. All housemates are notified.",
+      "verify": "test"
+    },
+    {
+      "id": "AC13",
+      "text": "Error Condition: The user clicks “Create a household” without choosing who manages chores. Message: “Choose who manages chores.”",
+      "verify": "test"
+    },
+    {
+      "id": "AC14",
+      "text": "Error Condition: The change fails to save. Message: “Changes not saved. Please try again.” The previous choice stays.",
+      "verify": "test"
+    }
+  ]
+}
