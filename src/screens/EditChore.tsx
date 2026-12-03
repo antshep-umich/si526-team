@@ -14,6 +14,8 @@ type EditChoreProps = {
   chore: Chore;
   onSaved: (chore: ChoreResponse) => void;
   onCancel: () => void;
+  /** After "Delete chore" (Anthony, 2026-12-02). */
+  onDeleted: () => void;
 };
 
 export default function EditChore(props: EditChoreProps) {

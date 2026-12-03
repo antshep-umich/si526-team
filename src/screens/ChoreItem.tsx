@@ -4,6 +4,7 @@ import { choreDetails, choreStatus, isMine, type Chore } from "../chores.ts";
 import { describeDay, formatDate, localDateOf } from "../dates.ts";
 import { statusLabel } from "../history.ts";
 import { canEditChore } from "../../shared/chores.ts";
+import { REPEAT_OPTIONS } from "../../shared/repeat.ts";
 
 // One chore in a list, as the Chore List (SCRUM-7, 8) and the Schedule (SCRUM-73) show it:
 // the chore card with its checkbox for the assignee and its dropdown of details (SCRUM-53).
@@ -44,6 +45,9 @@ export default function ChoreItem({ chore, household, userId, today, onToggle, b
   if (chore.completedAt) {
     rows.push(["Last done:", `${describeDay(localDateOf(chore.completedAt), today)} by ${person(chore.completedBy)}`]);
   }
+  // SCRUM-104 AC2: how often it repeats ("Weekly", "Every 2 weeks").
+  const repeat = REPEAT_OPTIONS.find((o) => o.id === chore.repeat);
+  if (repeat) rows.push(["Repeats:", repeat.label]);
   rows.push(["Chore Details:", chore.notes ?? "No description added."]);
   const editable = canEditChore(household, userId);
   const awaitingManager = household.managementStyle === "election" && household.managerId === null;

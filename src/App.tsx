@@ -221,6 +221,7 @@ function SignedIn({ userId }: { userId: string }) {
             chore={view.chore}
             onSaved={backTo(view.from)}
             onCancel={backTo(view.from)}
+            onDeleted={backTo(view.from)}
           />
         );
         break;

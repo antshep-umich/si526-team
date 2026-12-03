@@ -79,4 +79,16 @@ describe("test household seed", () => {
     expect(managerOf({ ...household, ownerId: ids.you, electedManagerId: household.managerId })).toBe("u-you");
     expect(invitedMembers(members, household.managerId)).toEqual([]);
   });
+
+  it("has a few open chores that repeat, and no done one that does (SCRUM-104)", () => {
+    const chores = testHouseChores("2026-12-02");
+    const repeating = chores.filter((c) => c.repeat);
+    expect(repeating.map((c) => [c.name, c.repeat])).toEqual([
+      ["Water the plants", "weekly"],
+      ["Take out the trash", "weekly"],
+      ["Clean out the fridge", "monthly"],
+    ]);
+    // A done repeating chore would need the next one already; the seed doesn't add those.
+    expect(repeating.every((c) => c.completedAt === null)).toBe(true);
+  });
 });

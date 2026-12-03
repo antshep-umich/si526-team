@@ -96,3 +96,17 @@ export async function getChoreHistory(id: string): Promise<ChoreHistoryResult> {
     history: body.history,
   };
 }
+
+export type DeleteChoreResult = { ok: true } | { ok: false; code: string };
+
+/** DELETE /api/chores/:id: the household manager deletes a chore (or anyone with no manager). */
+export async function deleteChore(id: string): Promise<DeleteChoreResult> {
+  try {
+    const res = await fetch(`/api/chores/${encodeURIComponent(id)}`, { method: "DELETE" });
+    if (res.ok) return { ok: true };
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
+    return { ok: false, code: body?.error?.code ?? `HTTP_${res.status}` };
+  } catch {
+    return { ok: false, code: "NETWORK_ERROR" };
+  }
+}

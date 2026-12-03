@@ -6,6 +6,7 @@ import { getPrisma } from "../db.js";
 import { findPasswordAccountByEmail, setPassword } from "../models/accounts.js";
 import { newInviteCode } from "../services/inviteCode.js";
 import type { ChoreType, WeeklyWorkload } from "../../shared/preferences.js";
+import type { RepeatInterval } from "../../shared/repeat.js";
 
 export const TEST_HOUSE_NAME = "Test_House_Data";
 // Not a secret: these accounts only exist on previews and the dev database.
@@ -107,13 +108,15 @@ type PlannedChore = {
   done?: When;
   /** The whole history, when it's more than "created" (and "completed" if done). */
   events?: PlannedEvent[];
+  /** SCRUM-104: how often it repeats. */
+  repeat?: RepeatInterval;
 };
 
 // Every status (to do, overdue, done, late) across this week, last week and before.
 const CHORES: PlannedChore[] = [
   // Test_User's chores: My chore history.
-  { name: "Water the plants", category: "yard", assignee: "you", createdBy: "first", created: [-2, 15], due: 2 },
-  { name: "Take out the trash", category: "trash", notes: "Recycling goes out too.", assignee: "you", createdBy: "you", created: [-4, 15], due: 0 },
+  { name: "Water the plants", category: "yard", assignee: "you", createdBy: "first", created: [-2, 15], due: 2, repeat: "weekly" },
+  { name: "Take out the trash", category: "trash", notes: "Recycling goes out too.", assignee: "you", createdBy: "you", created: [-4, 15], due: 0, repeat: "weekly" },
   { name: "Clean the bathroom", category: "bathroom", notes: "Sink, mirror and floor.", assignee: "you", createdBy: "second", created: [-9, 15], due: -2 },
   { name: "Vacuum the living room", category: "vacuuming", assignee: "you", createdBy: "you", created: [-10, 15], due: -3, done: [-3, 20] },
   {
@@ -138,7 +141,7 @@ const CHORES: PlannedChore[] = [
   { name: "Restock toilet paper", assignee: "you", createdBy: "you", created: [-18, 15], due: -13, done: [-14, 19] },
   // The housemates' chores, for Household chore history.
   { name: "Fold the laundry", category: "laundry", assignee: "first", createdBy: "first", created: [-5, 15], due: -1, done: [-1, 18] },
-  { name: "Clean out the fridge", category: "cooking", notes: "Toss anything expired.", assignee: "second", createdBy: "you", created: [-3, 15], due: 1 },
+  { name: "Clean out the fridge", category: "cooking", notes: "Toss anything expired.", assignee: "second", createdBy: "you", created: [-3, 15], due: 1, repeat: "monthly" },
   { name: "Sweep the porch", category: "yard", assignee: "second", createdBy: "second", created: [-7, 15], due: -3, done: [-2, 16] },
   { name: "Buy dish soap", assignee: "first", createdBy: "first", created: [-1, 15], due: 4 },
   { name: "Change the air filter", assignee: "first", createdBy: "you", created: [-15, 15], due: -9, done: [-9, 20] },
@@ -150,6 +153,7 @@ export type SeedChore = {
   name: string;
   notes: string | null;
   category: ChoreType | null;
+  repeat: RepeatInterval | null;
   assignee: TestPerson | null;
   createdBy: TestPerson;
   dueDate: string;
@@ -169,6 +173,7 @@ export function testHouseChores(today: string): SeedChore[] {
       name: chore.name,
       notes: chore.notes ?? null,
       category: chore.category ?? null,
+      repeat: chore.repeat ?? null,
       assignee: chore.assignee,
       createdBy: chore.createdBy,
       dueDate: shift(today, chore.due),
@@ -247,6 +252,7 @@ export async function seedTestHouse(today = teamToday()): Promise<{ inviteCode: 
             name: chore.name,
             notes: chore.notes,
             category: chore.category,
+            repeat: chore.repeat,
             assigneeId: chore.assignee ? ids[chore.assignee] : null,
             createdById: ids[chore.createdBy],
             dueDate: new Date(`${chore.dueDate}T00:00:00Z`),
