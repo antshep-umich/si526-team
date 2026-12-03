@@ -47,6 +47,18 @@
   color: var(--color-text-default);
 }
 
+/* Name and Email, with Edit Profile at the top right. */
+.detailsRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.detailsRow .details {
+  min-width: 0;
+}
+
 .details {
   display: flex;
   flex-direction: column;
@@ -145,31 +157,9 @@
   color: var(--color-action-on-primary);
 }
 
-.methods {
-  display: flex;
-  flex-direction: column;
-  gap: 19px;
-}
-
-.methodOption {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  padding: 14px 22px;
-  text-align: left;
-}
-
-.methodName {
-  font: var(--type-button);
-}
-
 .methodDescription {
   font: var(--type-small);
   color: var(--color-text-default);
-}
-
-.selected .methodDescription {
-  color: var(--color-action-on-primary);
 }
 
 /*

@@ -32,19 +32,25 @@ export default function ProgressCard({ done, total, late = 0 }: ProgressCardProp
         <p className={styles.count}>{summary}</p>
         {status && <p className={status.className}>{status.text}</p>}
       </div>
-      <div
-        className={styles.track}
-        role="progressbar"
-        aria-label={summary}
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={done}
-      >
-        {!empty && <div className={styles.fill} style={{ width: `${percentOf(done, total)}%` }} />}
-        {!empty && late > 0 && (
-          <div className={styles.lateFill} style={{ width: `${percentOf(late, total)}%` }} />
-        )}
-      </div>
+      <ProgressBar done={done} total={total} late={late} label={summary} />
+    </div>
+  );
+}
+
+/** The card's bar alone (green done, yellow late), for a progress line inside another card. */
+export function ProgressBar({ done, total, late = 0, label }: ProgressCardProps & { label: string }) {
+  const empty = total <= 0;
+  return (
+    <div
+      className={styles.track}
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={total}
+      aria-valuenow={done}
+    >
+      {!empty && <div className={styles.fill} style={{ width: `${percentOf(done, total)}%` }} />}
+      {!empty && late > 0 && <div className={styles.lateFill} style={{ width: `${percentOf(late, total)}%` }} />}
     </div>
   );
 }

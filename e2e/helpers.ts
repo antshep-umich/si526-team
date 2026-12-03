@@ -84,10 +84,18 @@ export async function logIn(page: Page, email: string, password = PASSWORD) {
   await page.getByRole("button", { name: "Log in", exact: true }).click();
 }
 
-/** From "Your household", creates one and returns its invite code (on Household Created!). */
-export async function createHousehold(page: Page, name: string): Promise<string> {
+/**
+ * From "Your household", creates one and returns its invite code (on Household Created!).
+ * `style` is who manages chores (SCRUM-105); "Owner manages" lets the creator edit every chore.
+ */
+export async function createHousehold(
+  page: Page,
+  name: string,
+  style: "Owner manages" | "Elect a manager" | "No manager" = "Owner manages",
+): Promise<string> {
   await page.getByRole("button", { name: "Create a household" }).click();
   await page.getByLabel("Household Name").fill(name);
+  await page.getByRole("radio", { name: style }).click();
   await page.getByRole("button", { name: "Create a household" }).click();
   await expectHeading(page, "Household Created!");
   const code = await page.getByRole("region", { name: "Invite code" }).locator("p").nth(1).textContent();

@@ -12,16 +12,32 @@ datasource db {
 }
 
 model Household {
-  id         String   @id @default(uuid()) @db.Uuid
-  name       String
-  inviteCode String   @unique
-  createdAt  DateTime @default(now())
-  // SCRUM-72 "Set household manager preferences"; null until the owner picks one.
+  id               String            @id @default(uuid()) @db.Uuid
+  name             String
+  inviteCode       String            @unique
+  createdAt        DateTime          @default(now())
+  // SCRUM-72 "Set household manager preferences"; null until the manager picks one.
   assignmentMethod AssignmentMethod?
+  // SCRUM-105 "Who manages chores". Create Household always sends one; the default is for
+  // households from before it.
+  managementStyle  ManagementStyle   @default(election)
+  // SCRUM-62: the elected household manager, only in "election" households (in "owner" the
+  // owner manages; in "none" nobody). One column, so there's never more than one.
+  managerId        String?
 
+  manager     User?             @relation("HouseholdManager", fields: [managerId], references: [id], onDelete: SetNull)
   memberships Membership[]
   chores      Chore[]
   notices     HouseholdNotice[]
+
+  @@index([managerId])
+}
+
+// SCRUM-105 (shared/management.ts MANAGEMENT_STYLES).
+enum ManagementStyle {
+  owner
+  election
+  none
 }
 
 enum AssignmentMethod {
@@ -42,24 +58,24 @@ enum MembershipRole {
 }
 
 model Membership {
-  userId      String         @unique // MVP: one household per user. Drop @unique to allow more.
-  householdId String         @db.Uuid
-  role        MembershipRole
-  joinedAt    DateTime       @default(now())
+  userId           String          @unique // MVP: one household per user. Drop @unique to allow more.
+  householdId      String          @db.Uuid
+  role             MembershipRole
+  joinedAt         DateTime        @default(now())
   // SCRUM-72 "Set chore preferences": ids from shared/preferences.ts CHORE_TYPES.
-  choreTypes     String[]        @default([])
-  weeklyWorkload WeeklyWorkload?
+  choreTypes       String[]        @default([])
+  weeklyWorkload   WeeklyWorkload?
   // SCRUM-75: household notices up to this time have been shown to this member.
-  noticesSeenAt  DateTime        @default(now())
+  noticesSeenAt    DateTime        @default(now())
   // SCRUM-62 household manager election: whether housemates can vote for this member, and
   // the one housemate this member votes for (null = no vote). Votes for someone are cleared
   // when they turn this off or leave; an account deletion clears them through SetNull.
-  openToNomination Boolean       @default(true)
+  openToNomination Boolean         @default(true)
   managerVoteForId String?
 
   user           User      @relation("MembershipUser", fields: [userId], references: [id], onDelete: Cascade)
   managerVoteFor User?     @relation("ManagerVote", fields: [managerVoteForId], references: [id], onDelete: SetNull)
-  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  household      Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
 
   @@id([userId, householdId])
   @@index([householdId])
@@ -86,10 +102,10 @@ model Chore {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  assignee    User?     @relation("ChoreAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  completedBy User?     @relation("ChoreCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
-  createdBy   User?     @relation("ChoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  assignee    User?          @relation("ChoreAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  completedBy User?          @relation("ChoreCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  createdBy   User?          @relation("ChoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   history     ChoreHistory[]
 
   @@index([householdId, dueDate])
@@ -102,20 +118,22 @@ model Chore {
 // choresAssigned, are ours: Prisma-only, they add no columns.)
 
 model User {
-  id              String      @id
-  name            String
-  email           String
-  emailVerified   Boolean     @default(false)
-  image           String?
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-  sessions        Session[]
-  accounts        Account[]
-  membership      Membership? @relation("MembershipUser") // Membership[] once a user can be in more than one household
-  managerVotes    Membership[] @relation("ManagerVote")
-  choresAssigned  Chore[]     @relation("ChoreAssignee")
-  choresCompleted Chore[]     @relation("ChoreCompletedBy")
-  choresCreated   Chore[]     @relation("ChoreCreatedBy")
+  id                 String            @id
+  name               String
+  email              String
+  emailVerified      Boolean           @default(false)
+  image              String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+  sessions           Session[]
+  accounts           Account[]
+  membership         Membership?       @relation("MembershipUser") // Membership[] once a user can be in more than one household
+  managerVotes       Membership[]      @relation("ManagerVote")
+  managedHousehold   Household[]       @relation("HouseholdManager")
+  notices            HouseholdNotice[] @relation("NoticeRecipient")
+  choresAssigned     Chore[]           @relation("ChoreAssignee")
+  choresCompleted    Chore[]           @relation("ChoreCompletedBy")
+  choresCreated      Chore[]           @relation("ChoreCreatedBy")
   choreHistoryEvents ChoreHistory[]
 
   @@unique([email])
@@ -178,12 +196,12 @@ enum ChoreHistoryEventType {
 }
 
 model ChoreHistory {
-  id        String                  @id @default(uuid()) @db.Uuid
-  choreId   String                  @db.Uuid
+  id        String                @id @default(uuid()) @db.Uuid
+  choreId   String                @db.Uuid
   eventType ChoreHistoryEventType
-  dueDate   DateTime?               @db.Date
+  dueDate   DateTime?             @db.Date
   actorId   String?
-  createdAt DateTime                @default(now())
+  createdAt DateTime              @default(now())
 
   chore Chore @relation(fields: [choreId], references: [id], onDelete: Cascade)
   actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
@@ -192,9 +210,18 @@ model ChoreHistory {
 }
 
 // SCRUM-75 AC8: news for the rest of the household ("[Name] left the household."), shown
-// once to each member the next time they use the app (Membership.noticesSeenAt).
+// once to each member the next time they use the app (Membership.noticesSeenAt). SCRUM-62 and
+// SCRUM-105 add the manager, chore and style news (src/useHouseholdNotices.ts has the words).
 enum HouseholdNoticeKind {
   member_left
+  manager_changed
+  manager_replaced
+  manager_invited
+  chore_reassigned_to_you
+  chore_reassigned_away
+  style_changed
+  owner_changed
+  owner_and_manager_changed
 }
 
 model HouseholdNotice {
@@ -203,9 +230,17 @@ model HouseholdNotice {
   kind        HouseholdNoticeKind
   // Who it's about, by name at the time: they may have left the household.
   personName  String
+  // For one member only (null: everyone in the household).
+  recipientId String?
+  // Who caused it: a notice for everyone isn't shown to them. Not a relation; they may leave.
+  actorId     String?
+  // The chore it's about, by name at the time (chore_reassigned_*).
+  choreName   String?
   createdAt   DateTime            @default(now())
 
   household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  recipient User?     @relation("NoticeRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
 
   @@index([householdId, createdAt])
+  @@index([recipientId])
 }

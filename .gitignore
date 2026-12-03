@@ -31,3 +31,6 @@ server/generated/
 # test reports (npm run test:report) and Vitest UI files
 /test-report/
 /.vitest/
+
+# Brainstorming mockups and plan ledgers (superpowers)
+.superpowers/

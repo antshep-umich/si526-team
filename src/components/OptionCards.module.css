@@ -1,0 +1,86 @@
+/*
+ * A pick-one list of cards (Figma "User Profile" 637:197's "Assigned method" cards): the whole
+ * card is the button, in the outline button's look; the chosen one is filled like the primary
+ * button (not in Figma yet). No radio circles: mobile-first, the card is the target (Anthony,
+ * 2026-12-02). Used by Create Household and the profile.
+ */
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.label {
+  font: var(--type-field-label);
+  color: var(--color-text-default);
+}
+
+/* Read by screen readers, not shown. */
+.hiddenLabel {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 14px 22px;
+  border: 2px solid var(--color-action-primary);
+  border-radius: 12px;
+  background: var(--color-background-bottom);
+  color: var(--color-action-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--color-action-focus-ring);
+  outline-offset: 3px;
+}
+
+.option:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.name {
+  font: var(--type-button);
+}
+
+.description {
+  font: var(--type-small);
+  color: var(--color-text-default);
+}
+
+.selected {
+  background: var(--color-action-primary);
+  color: var(--color-action-on-primary);
+}
+
+.selected .description {
+  color: var(--color-action-on-primary);
+}
+
+.hint {
+  font: var(--type-small);
+  color: var(--color-text-muted);
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: var(--type-field-label);
+  color: var(--color-error-text);
+}

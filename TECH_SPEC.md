@@ -179,13 +179,16 @@ Better Auth reads and writes its own tables: `user`, `session`, `account` and `v
 | name | text | for example, "Packard St House" |
 | inviteCode | text, unique | short random code; can be regenerated |
 | createdAt | timestamp | |
+| assignmentMethod | enum, nullable | SCRUM-72 "Assigned method"; set by the household manager only (SCRUM-105). Nothing acts on it yet |
+| managementStyle | enum: `owner`, `election`, `none`; default `election` | SCRUM-105 "Who manages chores": the owner is the manager, an elected manager is, or nobody is (`shared/management.ts`). Create Household always sends one. Migration `20261202120000_add_management_style` |
+| managerId | FK → user, nullable | the elected manager (SCRUM-62), only used in `election`; one column, so never two managers. Cleared on any style change and when they step down or leave; `SET NULL` if their account is deleted |
 
 **Membership**
 | Field | Type | Notes |
 |---|---|---|
 | userId | FK → user (text) | deleting a user deletes their membership |
 | householdId | FK → Household | |
-| role | enum: `owner`, `member` | the owner can regenerate the invite code and remove members |
+| role | enum: `owner`, `member` | the owner can regenerate the invite code and change who manages chores. When the owner leaves, the longest-standing member becomes owner (SCRUM-105) |
 | joinedAt | timestamp | |
 | noticesSeenAt | timestamp | household notices up to here have been shown to them; starts at joining (SCRUM-75) |
 | openToNomination | boolean, default true | housemates can vote for them as household manager (SCRUM-62). Turning it off clears every vote for them |
@@ -212,12 +215,17 @@ Better Auth reads and writes its own tables: `user`, `session`, `account` and `v
 |---|---|---|
 | id | uuid (PK) | |
 | householdId | FK → Household | deleting the household deletes its notices |
-| kind | enum: `member_left` | the app words it: "[Name] left the household." |
-| personName | text | who it's about, by name at the time (they've left) |
+| kind | enum | `member_left`, and (SCRUM-62, SCRUM-105) `manager_changed`, `manager_replaced`, `manager_invited`, `chore_reassigned_to_you`, `chore_reassigned_away`, `style_changed`, `owner_changed`, `owner_and_manager_changed`; the app words them (`src/useHouseholdNotices.ts`) |
+| personName | text | who it's about, by name at the time (they may have left) |
+| recipientId | FK → user, nullable | for this member only; null: for everyone in the household |
+| actorId | text, nullable | who caused it; a notice for everyone isn't shown to them |
+| choreName | text, nullable | the chore it's about (`chore_reassigned_*`) |
 | createdAt | timestamp | a member sees notices newer than their `noticesSeenAt` |
 | | | index on (householdId, createdAt) |
 
-**Leaving a household** (`DELETE /api/households/current/membership`) is one transaction: the member's open chores in it become unassigned (done ones keep their name), their membership goes, and the others get a `member_left` notice. If nobody is left, the household is deleted with its chores instead.
+**Leaving a household** (`DELETE /api/households/current/membership`) is one transaction: the member's open chores in it become unassigned (done ones keep their name), their membership goes, and the others get a `member_left` notice. An owner who leaves is replaced by the longest-standing member (in `owner` style they also manage); an elected manager who leaves leaves none, and the next nominee is invited. If nobody is left, the household is deleted with its chores instead.
+
+**Who manages chores** (SCRUM-105, SCRUM-62; `shared/management.ts`, `server/services/management.ts`). The manager is the owner (`owner`), the elected manager (`election`), or nobody (`none`). Only the manager edits and reassigns chores (`canEditChore`), or anyone in `none`; anyone adds chores. In `election`, the housemates open to nomination with the most votes (at least one, and more than the manager's) are invited; with no manager anyone may claim the role. Invitations are worked out from the votes, never stored. Every role change is written with its notices in one transaction. Votes are kept through style changes and count again in `election`. Design: `docs/superpowers/specs/2026-12-02-household-management-design.md`.
 
 **Status isn't stored.** It's worked out from the dates, in the phone's own time zone (`src/chores.ts`):
 
@@ -245,18 +253,21 @@ Every route except `/api/auth/*` and `/api/health` requires a session. **Authori
 | POST | `/api/password-reset` | **stand-in**: set a new password with only `{ email, newPassword }` (TECH_DEBT #7) |
 | GET | `/api/health` | uptime check |
 | GET | `/api/me` | current user and their household (if any) |
-| POST | `/api/households` | create a household; the creator becomes the owner |
+| POST | `/api/households` | create a household, `{ name, managementStyle }` (SCRUM-105; `VALIDATION_ERROR` without a style); the creator becomes the owner |
 | POST | `/api/households/join` | join a household with `{ inviteCode }` |
-| GET | `/api/households/current` | household details and members (each with their `choreTypes`, for Add chore's "Prefers this chore") |
+| GET | `/api/households/current` | household details and members (each with their `choreTypes`, for Add chore's "Prefers this chore"), with `managementStyle`, `managerId` and `invitedUserIds` |
+| PUT | `/api/households/current/management-style` | `{ managementStyle }` (owner only, SCRUM-105). Notifies the others; returns the household |
 | POST | `/api/households/current/invite-code` | regenerate the invite code (owner only) |
-| DELETE | `/api/households/current/membership` | leave the household (SCRUM-75; see section 5, "Leaving a household"). An owner who leaves isn't replaced |
+| DELETE | `/api/households/current/membership` | leave the household (SCRUM-75; see section 5, "Leaving a household"). An owner who leaves is replaced by the longest-standing member |
 | GET | `/api/households/current/notices` | `{ notices }`: the household notices the caller hasn't seen, oldest first (SCRUM-75 AC8). The app checks every 10 s |
 | PUT | `/api/households/current/notices/seen` | `{ through }` (an ISO timestamp, the newest notice shown): those notices won't come back |
 | GET, PUT | `/api/households/current/preferences` | the caller's own chore preferences (SCRUM-72): `{ choreTypes, weeklyWorkload }`, ids from `shared/preferences.ts` |
-| GET | `/api/households/current/manager-election` | SCRUM-62: `{ openToNomination, myVote, nominees: [{ userId, name, votes }] }`: the caller's own setting and vote, and every member open to nomination (the caller too), oldest first. The profile checks every 10 s |
+| GET | `/api/households/current/manager-election` | SCRUM-62: `{ managementStyle, managerId, invitedUserIds, openToNomination, myVote, nominees: [{ userId, name, votes }] }`: the caller's own setting and vote, and every member open to nomination (the caller too), oldest first. The profile checks every 10 s |
 | PUT | `/api/households/current/manager-election/open-to-nomination` | `{ openToNomination }` (true or false). Off clears every vote for the caller; their own vote stays. Returns the election |
 | PUT | `/api/households/current/manager-election/vote` | `{ nomineeId }`: a housemate open to nomination, or null to take the vote back. One vote per member, changeable any time. `NOMINEE_NOT_AVAILABLE` (422) for yourself or anyone else. Returns the election |
-| PUT | `/api/households/current/assignment-method` | how the household's chores get assigned, `{ assignmentMethod }` (owner only; SCRUM-72). Returns the household |
+| POST | `/api/households/current/manager-election/accept` | "Become household manager" (SCRUM-62 AC6, AC9): with no manager anyone may, otherwise only someone invited. `MANAGER_ROLE_UNAVAILABLE` (409) if not, if someone else got there first, or outside `election`. Returns the election |
+| POST | `/api/households/current/manager-election/step-down` | the elected manager steps down (AC12) and turns nomination off; the next nominee is invited. `FORBIDDEN` for anyone else. Returns the election |
+| PUT | `/api/households/current/assignment-method` | how the household's chores get assigned, `{ assignmentMethod }` (the household manager only; SCRUM-72, SCRUM-105). Returns the household |
 | POST | `/api/auth/update-user` | Better Auth: change your name (SCRUM-72). Our hook keeps the sign-up name rule and answers `NAME_REQUIRED` for a blank name |
 | GET | `/api/chores?since=YYYY-MM-DD` | the household's chores: every open one, plus those done or due since `since` (the app sends the Monday of this week). Without `since`, the last 8 days |
 | POST | `/api/chores` | add a chore: `{ name, assigneeId, dueDate, notes?, category? }` (`category`: a chore type from `shared/preferences.ts`, SCRUM-61) |
@@ -264,7 +275,7 @@ Every route except `/api/auth/*` and `/api/health` requires a session. **Authori
 | GET | `/api/chores/:id` | one chore |
 | POST | `/api/chores/:id/complete` | mark it done (assignee only; repeating it changes nothing) |
 | DELETE | `/api/chores/:id/complete` | undo it (assignee only) |
-| PATCH | `/api/chores/:id` | edit a chore, from the pencil in its dropdown: `{ name, assigneeId, dueDate, notes?, category? }`, the whole Edit chore form (no `category` clears it). Household owner or the chore's creator only, or anyone while it's unassigned (`canEditChore` in `shared/chores.ts`, SCRUM-75 AC4); a due date that has passed may stay, but can't move to another past day; a new due date adds a `due_date_changed` history event |
+| PATCH | `/api/chores/:id` | edit a chore, from the pencil in its dropdown: `{ name, assigneeId, dueDate, notes?, category? }`, the whole Edit chore form (no `category` clears it). The household manager only, or anyone in a household with no manager (`canEditChore` in `shared/chores.ts`, SCRUM-62 AC10–AC11, SCRUM-105); a new assignee and the previous one are notified; a due date that has passed may stay, but can't move to another past day; a new due date adds a `due_date_changed` history event |
 | DELETE | `/api/chores/:id` | delete a chore. **Not built** (no design yet) |
 
 `GET /api/me` isn't built; `GET /api/households/current` and Better Auth's session cover it.
@@ -288,7 +299,7 @@ Named in `shared/httpStatus.ts` (`HttpStatus.CREATED` rather than `201`) and use
 |---|---|
 | `POST /api/households` | **201 Created**, with `Location: /api/households/current` |
 | `POST /api/households/join` | **201 Created** with `Location` when it adds the user; **200 OK** when they were already in that household (a repeat tap) |
-| `GET /api/households/current`, `POST …/invite-code`, `GET` and `PUT …/preferences`, `PUT …/assignment-method`, `GET …/notices`, `GET …/manager-election` and its two `PUT`s, `GET /api/health` | **200 OK** |
+| `GET /api/households/current`, `POST …/invite-code`, `GET` and `PUT …/preferences`, `PUT …/assignment-method`, `GET …/notices`, `GET …/manager-election`, its two `PUT`s and `POST …/accept` and `…/step-down`, `PUT …/management-style`, `GET /api/health` | **200 OK** |
 | `POST /api/chores` | **201 Created**, with `Location: /api/chores/<id>` |
 | `GET /api/chores`, `GET /api/chores/history`, `GET` and `PATCH /api/chores/:id`, `POST` and `DELETE /api/chores/:id/complete` | **200 OK**, with the chore (or `{ chores }`) |
 | `POST /api/password-reset`, `DELETE /api/households/current/membership`, `PUT …/notices/seen` | **204 No Content** |
@@ -299,10 +310,10 @@ Named in `shared/httpStatus.ts` (`HttpStatus.CREATED` rather than `201`) and use
 |---|---|---|
 | **400 Bad Request** | The request itself is malformed | `INVALID_JSON`, `BAD_REQUEST` |
 | **401 Unauthorized** | Nobody is signed in. Checked before anything else about the request | `UNAUTHENTICATED` |
-| **403 Forbidden** | Signed in, but not allowed (for example, a member changing the invite code, marking someone else's chore done, or editing a chore they didn't add) | `FORBIDDEN`, `NOT_ASSIGNEE`, `NOT_ALLOWED_TO_EDIT` |
+| **403 Forbidden** | Signed in, but not allowed (for example, a member changing the invite code, marking someone else's chore done, or editing a chore when they aren't the household manager) | `FORBIDDEN`, `NOT_ASSIGNEE`, `NOT_ALLOWED_TO_EDIT` |
 | **404 Not Found** | The URL names something that doesn't exist: an unknown route, "your household" when you have none, or a chore that isn't in your household | `NOT_FOUND`, `NO_HOUSEHOLD`, `CHORE_NOT_FOUND` |
 | **405 Method Not Allowed** | The path exists, but not with this method. The `Allow` header lists the methods it takes | `METHOD_NOT_ALLOWED` |
-| **409 Conflict** | The request clashes with the current state | `ALREADY_IN_HOUSEHOLD` |
+| **409 Conflict** | The request clashes with the current state | `ALREADY_IN_HOUSEHOLD`, `MANAGER_ROLE_UNAVAILABLE` |
 | **413 Content Too Large** | The body is over the size limit | `PAYLOAD_TOO_LARGE` |
 | **415 Unsupported Media Type** | A body that isn't JSON | `UNSUPPORTED_MEDIA_TYPE` |
 | **422 Unprocessable Content** | Well-formed JSON whose values break a rule, including values that point at nothing (an unknown invite code or email) | `VALIDATION_ERROR`, `PASSWORD_INVALID`, `INVITE_CODE_NOT_FOUND`, `ACCOUNT_NOT_FOUND`, `DUE_DATE_IN_PAST`, `ASSIGNEE_NOT_IN_HOUSEHOLD`, `NOMINEE_NOT_AVAILABLE` |
@@ -397,8 +408,8 @@ Email is not needed for the MVP. When a later cycle needs it (reminders, passwor
 ## 11. Open questions
 
 - One household per user for the MVP? This spec assumes yes; the Membership table allows more later.
-- Who can delete a chore? Still open. (Decided: only the assignee marks a chore done; editing is the household owner and the chore's creator until household managers exist (SCRUM-62), when it becomes the manager. Anthony, 2026-11-19. Anyone may edit a chore while it's unassigned, to pick it up: Anthony, 2026-11-22.)
-- What happens when the owner leaves? Decided for now (Anthony, 2026-11-22): nobody takes over; the household carries on without an owner, so nobody can change the invite code or the assigned method. Revisit with SCRUM-62's household managers.
+- Who can delete a chore? Still open. (Decided: only the assignee marks a chore done; editing and reassigning is the household manager's, or anyone's in a household with no manager (SCRUM-105, Anthony, 2026-12-02), replacing the owner-or-creator rule of 2026-11-19 and "anyone while it's unassigned" of 2026-11-22.)
+- What happens when the owner leaves? Decided (Anthony, 2026-12-02): the longest-standing member becomes owner, in every management style; in "Owner manages" they also become manager.
 - Recurring chores: are they needed in cycle 1? Discovery research should decide.
 
 ---

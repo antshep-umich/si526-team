@@ -12,7 +12,8 @@ import {
   regenerateInviteCode,
   type HouseholdWithMembers,
 } from "../services/households.js";
-import { getManagerElection, saveManagerVote, saveOpenToNomination } from "../services/managerElection.js";
+import { householdRules, saveManagementStyle } from "../services/management.js";
+import { becomeManager, getManagerElection, saveManagerVote, saveOpenToNomination, stepDown } from "../services/managerElection.js";
 import { markNoticesSeen, unseenNotices } from "../services/notices.js";
 import { chorePreferencesOf, saveAssignmentMethod, saveChorePreferences } from "../services/preferences.js";
 import { bodyText } from "./body.js";
@@ -35,6 +36,7 @@ export function toHouseholdResponse(household: HouseholdWithMembers, userId: str
     createdAt: household.createdAt.toISOString(),
     role: mine.role,
     assignmentMethod: household.assignmentMethod,
+    ...pickRules(householdRules(household)),
     members: household.memberships.map((m) => ({
       userId: m.userId,
       name: m.user.name,
@@ -46,10 +48,17 @@ export function toHouseholdResponse(household: HouseholdWithMembers, userId: str
   };
 }
 
-/** POST /api/households { name }: 201, and the creator becomes the owner. */
+/** The rules' fields a household response carries (SCRUM-105, SCRUM-62). */
+const pickRules = ({ managementStyle, managerId, invitedUserIds }: ReturnType<typeof householdRules>) => ({
+  managementStyle,
+  managerId,
+  invitedUserIds,
+});
+
+/** POST /api/households { name, managementStyle }: 201, and the creator becomes the owner. */
 export const create: RequestHandler = async (req, res) => {
   const userId = currentUser(res).id;
-  const household = await createHousehold(userId, bodyText(req, "name"));
+  const household = await createHousehold(userId, bodyText(req, "name"), bodyText(req, "managementStyle"));
   res.status(HttpStatus.CREATED).location(CURRENT_HOUSEHOLD_URL).json(toHouseholdResponse(household, userId));
 };
 
@@ -87,7 +96,7 @@ export const savePreferences: RequestHandler = async (req, res) => {
   res.status(HttpStatus.OK).json(saved);
 };
 
-/** PUT /api/households/current/assignment-method { assignmentMethod }: 200 with the household (owner only). */
+/** PUT /api/households/current/assignment-method { assignmentMethod }: 200 with the household (manager only). */
 export const assignmentMethod: RequestHandler = async (req, res) => {
   const membership = currentMembership(res);
   const household = await saveAssignmentMethod(membership, bodyText(req, "assignmentMethod"));
@@ -104,7 +113,13 @@ export const leave: RequestHandler = async (_req, res) => {
 export const notices: RequestHandler = async (_req, res) => {
   const found = await unseenNotices(currentMembership(res));
   const body: HouseholdNoticesResponse = {
-    notices: found.map((n) => ({ id: n.id, kind: n.kind, personName: n.personName, createdAt: n.createdAt.toISOString() })),
+    notices: found.map((n) => ({
+      id: n.id,
+      kind: n.kind,
+      personName: n.personName,
+      choreName: n.choreName,
+      createdAt: n.createdAt.toISOString(),
+    })),
   };
   res.status(HttpStatus.OK).json(body);
 };
@@ -124,6 +139,23 @@ export const managerElection: RequestHandler = async (_req, res) => {
 export const openToNomination: RequestHandler = async (req, res) => {
   const election = await saveOpenToNomination(currentMembership(res), req.body?.openToNomination);
   res.status(HttpStatus.OK).json(election);
+};
+
+/** PUT /api/households/current/management-style { managementStyle }: 200 with the household (owner only, SCRUM-105). */
+export const managementStyle: RequestHandler = async (req, res) => {
+  const membership = currentMembership(res);
+  const household = await saveManagementStyle(membership, bodyText(req, "managementStyle"));
+  res.status(HttpStatus.OK).json(toHouseholdResponse(household, membership.userId));
+};
+
+/** POST /api/households/current/manager-election/accept: 200 with the election; you're the manager (SCRUM-62 AC6, AC9). */
+export const acceptManager: RequestHandler = async (_req, res) => {
+  res.status(HttpStatus.OK).json(await becomeManager(currentMembership(res)));
+};
+
+/** POST /api/households/current/manager-election/step-down: 200 with the election; nobody is manager (SCRUM-62 AC12). */
+export const stepDownManager: RequestHandler = async (_req, res) => {
+  res.status(HttpStatus.OK).json(await stepDown(currentMembership(res)));
 };
 
 /** PUT /api/households/current/manager-election/vote { nomineeId }: 200 with the election; null takes the vote back. */

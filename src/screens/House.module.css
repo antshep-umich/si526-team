@@ -24,6 +24,44 @@
   background: var(--color-surface-card);
 }
 
+/*
+ * Household manager (SCRUM-74 AC3, SCRUM-62): the manager's avatar and name under a small
+ * label (an empty avatar while there's none), then the invitation and its button, or Step
+ * down. Not in Figma yet (placeholder).
+ */
+.managerCard {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.managerCard .manager {
+  padding: 0;
+}
+
+.invitation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.invitationTitle {
+  font: var(--type-chore-name);
+  color: var(--color-text-default);
+}
+
+.invitationText {
+  font: var(--type-small);
+  color: var(--color-text-default);
+}
+
+.roleError {
+  font: var(--type-field-label);
+  color: var(--color-error-text);
+}
+
 /* Household manager: one line under a small label, with an empty avatar. */
 .manager {
   display: flex;
@@ -108,15 +146,72 @@
   color: var(--color-text-default);
 }
 
+/* The name, then "You" and the manager's chip under it. */
+.nameBlock {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .you {
   font: var(--type-meta);
   color: var(--color-text-muted);
 }
 
-/* The one chevron icon, turned to point forward (as in the chore histories). */
+/* The chevron points down, and up while the row's dropdown is open (as on chore cards). */
 .chevron {
-  transform: rotate(-90deg);
   opacity: 0.7;
+}
+
+.up {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chevron {
+    transition: transform 220ms ease;
+  }
+}
+
+/*
+ * A housemate's dropdown (SCRUM-63) is the chore card's (DetailsPanel); only what's inside its
+ * values is styled here. This week: the sentence, then the Progress card's bar under it.
+ */
+.week {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.retry {
+  align-self: flex-start;
+  margin-top: -2px;
+}
+
+/* Preferred chores: one line of text, "Bathroom, Dishes, Yard Work", still a list for screen readers. */
+.preferred {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preferred li {
+  display: inline;
+}
+
+.preferred li:not(:last-child)::after {
+  content: ", ";
 }
 
 /* Invite card: Household Created!'s code card, with the share icon in its corner. */

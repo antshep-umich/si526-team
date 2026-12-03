@@ -1,8 +1,7 @@
-// models/memberships.ts removeMembership, setNoticesSeen and the SCRUM-62 nomination writes, and models/notices.ts, against
+// models/memberships.ts removeMembership, setNoticesSeen and the SCRUM-62 nomination writes, against
 // a stub Prisma client whose transaction runs the callback on the same stub.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { removeMembership, setManagerVote, setNoticesSeen, setOpenToNomination } from "./memberships.js";
-import { findNoticesAfter } from "./notices.js";
 
 const { prisma } = vi.hoisted(() => {
   const prisma = {
@@ -10,11 +9,13 @@ const { prisma } = vi.hoisted(() => {
     membership: { delete: vi.fn(), count: vi.fn(), update: vi.fn(), updateMany: vi.fn(), findFirst: vi.fn() },
     household: { delete: vi.fn() },
     chore: { updateMany: vi.fn() },
-    householdNotice: { create: vi.fn(), findMany: vi.fn() },
+    householdNotice: { create: vi.fn(), createMany: vi.fn(), findMany: vi.fn() },
   };
   return { prisma };
 });
 vi.mock("../db.js", () => ({ getPrisma: () => prisma }));
+
+const none = { newOwnerId: null, clearManager: false, notices: [] };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -26,7 +27,7 @@ describe("removeMembership", () => {
   it("unassigns the member's open chores there and tells the housemates, in one transaction", async () => {
     prisma.membership.count.mockResolvedValue(2);
 
-    expect(await removeMembership("ben")).toEqual({ householdDeleted: false });
+    expect(await removeMembership("ben", none)).toEqual({ householdDeleted: false });
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.membership.delete).toHaveBeenCalledWith({ where: { userId: "ben" }, include: { user: { select: { name: true } } } });
@@ -47,7 +48,7 @@ describe("removeMembership", () => {
   it("deletes the household when nobody is left", async () => {
     prisma.membership.count.mockResolvedValue(0);
 
-    expect(await removeMembership("ben")).toEqual({ householdDeleted: true });
+    expect(await removeMembership("ben", none)).toEqual({ householdDeleted: true });
 
     expect(prisma.household.delete).toHaveBeenCalledWith({ where: { id: "h1" } });
     expect(prisma.householdNotice.create).not.toHaveBeenCalled();
@@ -55,16 +56,6 @@ describe("removeMembership", () => {
 });
 
 describe("notices", () => {
-  it("finds a household's notices after a time, oldest first", async () => {
-    const after = new Date("2026-11-22T12:00:00Z");
-    await findNoticesAfter("h1", after);
-
-    expect(prisma.householdNotice.findMany).toHaveBeenCalledWith({
-      where: { householdId: "h1", createdAt: { gt: after } },
-      orderBy: { createdAt: "asc" },
-    });
-  });
-
   it("saves how far the member has seen", async () => {
     const seenAt = new Date("2026-11-22T12:00:00Z");
     await setNoticesSeen("ana", seenAt);
@@ -77,7 +68,7 @@ describe("manager nominations (SCRUM-62)", () => {
   it("turning nomination off clears the votes for the member in the same transaction", async () => {
     prisma.membership.update.mockResolvedValue({ userId: "ben", householdId: "h1" });
 
-    await setOpenToNomination("ben", false);
+    await setOpenToNomination("ben", false, []);
 
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     expect(prisma.membership.update).toHaveBeenCalledWith({ where: { userId: "ben" }, data: { openToNomination: false } });
@@ -90,7 +81,7 @@ describe("manager nominations (SCRUM-62)", () => {
   it("turning it on leaves votes alone", async () => {
     prisma.membership.update.mockResolvedValue({ userId: "ben", householdId: "h1" });
 
-    await setOpenToNomination("ben", true);
+    await setOpenToNomination("ben", true, []);
 
     expect(prisma.membership.updateMany).not.toHaveBeenCalled();
   });
@@ -98,7 +89,7 @@ describe("manager nominations (SCRUM-62)", () => {
   it("saves a vote only for a housemate open to nomination", async () => {
     prisma.membership.findFirst.mockResolvedValue({ userId: "ben" });
 
-    expect(await setManagerVote("ana", "h1", "ben")).toBe(true);
+    expect(await setManagerVote("ana", "h1", "ben", [])).toBe(true);
 
     expect(prisma.membership.findFirst).toHaveBeenCalledWith({
       where: { userId: "ben", householdId: "h1", openToNomination: true },
@@ -110,13 +101,13 @@ describe("manager nominations (SCRUM-62)", () => {
   it("saves nothing when the nominee isn't available", async () => {
     prisma.membership.findFirst.mockResolvedValue(null);
 
-    expect(await setManagerVote("ana", "h1", "dan")).toBe(false);
+    expect(await setManagerVote("ana", "h1", "dan", [])).toBe(false);
 
     expect(prisma.membership.update).not.toHaveBeenCalled();
   });
 
   it("takes a vote back without checking anyone", async () => {
-    expect(await setManagerVote("ana", "h1", null)).toBe(true);
+    expect(await setManagerVote("ana", "h1", null, [])).toBe(true);
 
     expect(prisma.membership.findFirst).not.toHaveBeenCalled();
     expect(prisma.membership.update).toHaveBeenCalledWith({ where: { userId: "ana" }, data: { managerVoteForId: null } });

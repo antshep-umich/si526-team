@@ -23,12 +23,14 @@ const STATUS_BY_CODE: Record<ServiceErrorCode, HttpStatus> = {
   FORBIDDEN: HttpStatus.FORBIDDEN,
   // Only the assignee can mark a chore done or undo it (SCRUM-8).
   NOT_ASSIGNEE: HttpStatus.FORBIDDEN,
-  // Only the household owner or the chore's creator can edit it (shared/chores.ts canEditChore).
+  // Only the household manager can edit it, or anyone with no manager (shared/chores.ts canEditChore).
   NOT_ALLOWED_TO_EDIT: HttpStatus.FORBIDDEN,
   // The URL names "your household" or one of its chores, and there isn't one.
   NO_HOUSEHOLD: HttpStatus.NOT_FOUND,
   CHORE_NOT_FOUND: HttpStatus.NOT_FOUND,
   ALREADY_IN_HOUSEHOLD: HttpStatus.CONFLICT,
+  // SCRUM-62: someone else became household manager first, or you aren't invited.
+  MANAGER_ROLE_UNAVAILABLE: HttpStatus.CONFLICT,
 };
 
 function isJsonParseError(err: unknown): boolean {

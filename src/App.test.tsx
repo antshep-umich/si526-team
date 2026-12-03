@@ -68,6 +68,9 @@ const household: Household = {
   name: "Maple St House",
   inviteCode: "K7Q2MXAB",
   assignmentMethod: null,
+  managementStyle: "none",
+  managerId: null,
+  invitedUserIds: [],
   createdAt: "2026-10-17T00:00:00.000Z",
   role: "owner",
   members: [
@@ -271,14 +274,15 @@ describe("App when signed in", () => {
     expect(await screen.findByRole("heading", { name: "My chore history" })).toBeInTheDocument();
   });
 
-  it("moves between the Chores and House tabs; House returns from a profile to the House page", async () => {
+  it("moves between the Chores and House tabs; Edit preferences opens your profile, and House returns to the House page", async () => {
     getCurrentHousehold.mockResolvedValue({ ok: true, household });
     render(<App />);
     await screen.findByRole("heading", { name: "Maple St House" });
 
     await userEvent.click(screen.getByRole("button", { name: "House" }));
     await userEvent.click(await screen.findByRole("button", { name: "Ana Lopez (You)" }));
-    expect(screen.getByRole("heading", { level: 1, name: "Ana Lopez" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /^(Edit|Set) preferences$/ }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Set chore preferences" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "House" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("button", { name: "Menu" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Back/ })).not.toBeInTheDocument();
@@ -288,8 +292,10 @@ describe("App when signed in", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Chores" }));
     expect(await screen.findByRole("radiogroup", { name: "Show chores" })).toBeInTheDocument();
-    // Schedule has no screen yet.
-    expect(screen.getByRole("button", { name: "Schedule" })).toHaveAttribute("aria-disabled", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Schedule" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Schedule" })).toHaveAttribute("aria-current", "page");
   });
 
   it("creates a household, shows Household Created!, then goes Home", async () => {
@@ -299,8 +305,10 @@ describe("App when signed in", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Create a household" }));
     await userEvent.type(screen.getByLabelText("Household Name"), "Maple St House");
+    await userEvent.click(screen.getByRole("radio", { name: "Owner manages" }));
     await userEvent.click(screen.getByRole("button", { name: "Create a household" }));
     expect(await screen.findByRole("heading", { name: "Household Created!" })).toBeInTheDocument();
+    expect(createHousehold).toHaveBeenCalledWith("Maple St House", "owner");
 
     await userEvent.click(screen.getByRole("button", { name: "Go to household" }));
     expect(screen.getByRole("heading", { name: "Maple St House" })).toBeInTheDocument();
@@ -575,6 +583,45 @@ describe("App acceptance criteria", () => {
     });
   });
 
+  describe("The Schedule tab", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("comes back from Edit chore where it was, under the Schedule tab; the tab itself opens the current week", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 9, 29, 12)); // Thursday, Oct 29
+      const chore = {
+        id: "c1",
+        name: "Mop kitchen",
+        notes: null,
+        dueDate: "2026-11-04",
+        assignee: { userId: "u-ana", name: "Ana Lopez" },
+        createdBy: { userId: "u-ana", name: "Ana Lopez" },
+        createdAt: "2026-10-29T16:00:00.000Z",
+        completedAt: null,
+        completedBy: null,
+      };
+      listChores.mockResolvedValue({ ok: true, chores: [chore] });
+      await openChoreList();
+      await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Next week" }));
+      await userEvent.click(screen.getByRole("button", { name: /^Wednesday, Nov 4/ }));
+
+      await userEvent.click(await screen.findByRole("button", { name: /^Mop kitchen/ }));
+      await userEvent.click(screen.getByRole("button", { name: "Edit Mop kitchen" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Edit chore" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Schedule" })).toHaveAttribute("aria-current", "page");
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      expect(await screen.findByRole("heading", { level: 2, name: "Wednesday, Nov 4" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 2, name: "Nov 2 to Nov 8" })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Schedule" }));
+      expect(await screen.findByRole("heading", { level: 2, name: "Oct 26 to Nov 1" })).toBeInTheDocument();
+    });
+  });
+
   describe("House page", { tags: ["SCRUM-74"] }, () => {
     const housemates: Household = {
       ...household,
@@ -599,7 +646,7 @@ describe("App acceptance criteria", () => {
       expect(rows.map((row) => row.textContent)).toEqual(["ALAna LopezYou", "SISam Ito"]);
     });
 
-    it("AC2: selecting a housemate opens their profile", async () => {
+    it("AC2: selecting a housemate drops down their profile", async () => {
       useSession.mockReturnValue(signedIn);
       getCurrentHousehold.mockResolvedValue({ ok: true, household: housemates });
       render(<App />);
@@ -608,8 +655,10 @@ describe("App acceptance criteria", () => {
 
       await userEvent.click(await screen.findByRole("button", { name: "Sam Ito" }));
 
-      expect(screen.getByRole("heading", { level: 1, name: "Sam Ito" })).toBeInTheDocument();
-      expect(screen.getByText("Profiles are coming soon.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Sam Ito" })).toHaveAttribute("aria-expanded", "true");
+      expect(await screen.findByText("Preferred chores:")).toBeInTheDocument();
+      expect(screen.getByText("This week:")).toBeInTheDocument();
+      expect(screen.getByText("Sam Ito hasn’t picked any preferred chores yet.")).toBeInTheDocument();
     });
   });
 });

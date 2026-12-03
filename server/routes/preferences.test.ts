@@ -27,7 +27,7 @@ async function setUp() {
   const created = await request(app)
     .post("/api/households")
     .set("x-test-user", "ana")
-    .send({ name: "Maple St House" });
+    .send({ name: "Maple St House", managementStyle: "owner" });
   await request(app).post("/api/households/join").set("x-test-user", "ben").send({ inviteCode: created.body.inviteCode });
 }
 

@@ -22,7 +22,7 @@
       "id": "AC4",
       "text": "System state: The user has open chores when they leave. Expected System Behavior: Those chores stay on the Chore List marked “Unassigned.” Any housemate can assign an unassigned chore, the same as a first assignment (see SCRUM-6).",
       "verify": "test",
-      "note": "Any housemate can assign it with the pencil: while a chore is unassigned, everyone may edit it (Anthony, 2026-11-22; README Conflicts row 53)."
+      "note": "Who may assign an unassigned chore follows who manages chores (SCRUM-105, Anthony, 2026-12-02): in a “No manager” household anyone may, with the pencil; otherwise the household manager does, as for any chore. Earlier (2026-11-22) anyone could edit an unassigned chore."
     },
     {
       "id": "AC5",
@@ -33,13 +33,12 @@
       "id": "AC6",
       "text": "System state: The user is the household manager. Expected System Behavior: The role passes on following the SCRUM-62 rules: the next highest nominee is invited, or the household returns to the no-manager state.",
       "verify": "test",
-      "note": "Waits on SCRUM-62: there are no household managers or nominees yet. Until then the owner stands in, and an owner who leaves isn't replaced (Anthony, 2026-11-22; README Conflicts row 54)."
+      "note": "Applies in “Elect a manager” households (SCRUM-105). In “Owner manages”, the owner is the manager, and an owner who leaves is replaced by the longest-standing member, who then manages (SCRUM-105 AC12, Anthony, 2026-12-02)."
     },
     {
       "id": "AC7",
       "text": "System state: The user has voted or been nominated for household manager. Expected System Behavior: Their vote and any votes for them are cleared.",
-      "verify": "test",
-      "note": "Waits on SCRUM-62: there are no votes or nominations yet."
+      "verify": "test"
     },
     {
       "id": "AC8",

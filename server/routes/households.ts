@@ -34,6 +34,18 @@ householdsRouter
   .put(requireHousehold, households.openToNomination)
   .all(methodNotAllowed);
 householdsRouter
+  .route("/current/manager-election/accept")
+  .post(requireHousehold, households.acceptManager)
+  .all(methodNotAllowed);
+householdsRouter
+  .route("/current/manager-election/step-down")
+  .post(requireHousehold, households.stepDownManager)
+  .all(methodNotAllowed);
+householdsRouter
+  .route("/current/management-style")
+  .put(requireHousehold, households.managementStyle)
+  .all(methodNotAllowed);
+householdsRouter
   .route("/current/manager-election/vote")
   .put(requireHousehold, households.managerVote)
   .all(methodNotAllowed);

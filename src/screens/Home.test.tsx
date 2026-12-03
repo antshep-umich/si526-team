@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Household } from "../api/households.ts";
 import type { Chore } from "../chores.ts";
 import { POLL_INTERVAL_MS } from "../usePolling.ts";
-import Home, { forgetChoreFilter } from "./Home.tsx";
+import { forgetChoreFilter } from "../choreFilter.ts";
+import Home from "./Home.tsx";
 
 const { listChores, completeChore, undoChore, getChore } = vi.hoisted(() => ({
   listChores: vi.fn(),
@@ -20,6 +21,9 @@ const household: Household = {
   name: "Maple St House",
   inviteCode: "K7Q2MXAB",
   assignmentMethod: null,
+  managementStyle: "none",
+  managerId: null,
+  invitedUserIds: [],
   createdAt: "2026-10-17T00:00:00.000Z",
   role: "owner",
   members: [],
@@ -468,6 +472,42 @@ async function openPanel(name: string) {
 const facts = (panel: HTMLElement) =>
   Object.fromEntries(Array.from(panel.querySelectorAll("dt"), (dt) => [dt.textContent, dt.nextElementSibling?.textContent]));
 
+describe("Editing chores follows the household manager", { tags: ["SCRUM-62"] }, () => {
+  const elected = (managerId: string | null) => ({ ...household, managementStyle: "election" as const, managerId });
+
+  it("AC10: the household manager sees Edit in Chore Details", async () => {
+    listChores.mockResolvedValue({ ok: true, chores: [chore("Buy dish soap", { assignee: sam, createdBy: sam })] });
+    renderHome({ household: elected(ana.userId) });
+    const panel = await openPanel("Buy dish soap");
+    expect(within(panel).getByRole("button", { name: "Edit Buy dish soap" })).toBeInTheDocument();
+  });
+
+  it("AC11: a housemate who isn't the manager sees no Edit, even on a chore they added", async () => {
+    listChores.mockResolvedValue({ ok: true, chores: [chore("Clean bathroom")] });
+    renderHome({ household: elected(sam.userId) });
+    const panel = await openPanel("Clean bathroom");
+    expect(within(panel).queryByRole("button", { name: "Edit Clean bathroom" })).not.toBeInTheDocument();
+    expect(within(panel).queryByText(/No Household Manager assigned/)).not.toBeInTheDocument();
+  });
+
+  it("AC13: with no manager and no nominations, Chore Details says to claim the role", async () => {
+    listChores.mockResolvedValue({ ok: true, chores: [chore("Clean bathroom")] });
+    renderHome({ household: elected(null) });
+    const panel = await openPanel("Clean bathroom");
+    expect(within(panel).queryByRole("button", { name: "Edit Clean bathroom" })).not.toBeInTheDocument();
+    expect(within(panel).getByText("No Household Manager assigned. Claim role in House tab.")).toBeInTheDocument();
+  });
+});
+
+describe("Editing chores with no manager", { tags: ["SCRUM-105"] }, () => {
+  it("AC4: any housemate may edit any chore", async () => {
+    listChores.mockResolvedValue({ ok: true, chores: [chore("Buy dish soap", { assignee: sam, createdBy: sam })] });
+    renderHome({ household: { ...household, role: "member", managementStyle: "none", managerId: null } });
+    const panel = await openPanel("Buy dish soap");
+    expect(within(panel).getByRole("button", { name: "Edit Buy dish soap" })).toBeInTheDocument();
+  });
+});
+
 describe("A chore's dropdown", { tags: ["SCRUM-7"] }, () => {
   it("AC11: the chevron opens a details pane under the card with what the card doesn't show, including when it was last done and by whom", async () => {
     listChores.mockResolvedValue({
@@ -492,29 +532,23 @@ describe("A chore's dropdown", { tags: ["SCRUM-7"] }, () => {
   });
 
   it('AC11: the "Edit" pencil shows only for people who may edit the chore, and opens Edit chore', async () => {
-    const asMember = { ...household, role: "member" as const };
-    listChores.mockResolvedValue({
-      ok: true,
-      chores: [chore("Clean bathroom"), chore("Buy dish soap", { assignee: sam, createdBy: sam })],
-    });
-    const { onEditChore } = renderHome({ household: asMember });
-
-    // Ana added "Clean bathroom", so she may edit it; Sam added "Buy dish soap".
-    const mine = await openPanel("Clean bathroom");
-    const sams = await openPanel("Buy dish soap");
-    expect(within(sams).queryByRole("button", { name: "Edit Buy dish soap" })).not.toBeInTheDocument();
-    await userEvent.click(within(mine).getByRole("button", { name: "Edit Clean bathroom" }));
-
-    expect(onEditChore).toHaveBeenCalledWith(expect.objectContaining({ id: "Clean bathroom" }));
+    // Who may edit follows who manages chores (SCRUM-105): here Sam manages, Ana doesn't.
+    const samManages = { ...household, managementStyle: "owner" as const, managerId: sam.userId };
+    listChores.mockResolvedValue({ ok: true, chores: [chore("Clean bathroom")] });
+    renderHome({ household: samManages });
+    const panel = await openPanel("Clean bathroom");
+    expect(within(panel).queryByRole("button", { name: "Edit Clean bathroom" })).not.toBeInTheDocument();
   });
 
-  it("gives the household owner the pencil on every chore", async () => {
+  it("gives the household manager the pencil on every chore, and it opens Edit chore", async () => {
+    const anaManages = { ...household, managementStyle: "owner" as const, managerId: ana.userId };
     listChores.mockResolvedValue({ ok: true, chores: [chore("Buy dish soap", { assignee: sam, createdBy: sam })] });
-    renderHome();
+    const { onEditChore } = renderHome({ household: anaManages });
 
     const panel = await openPanel("Buy dish soap");
+    await userEvent.click(within(panel).getByRole("button", { name: "Edit Buy dish soap" }));
 
-    expect(within(panel).getByRole("button", { name: "Edit Buy dish soap" })).toBeInTheDocument();
+    expect(onEditChore).toHaveBeenCalledWith(expect.objectContaining({ id: "Buy dish soap" }));
   });
 
   it('has "View history", which opens the chore\'s history', async () => {

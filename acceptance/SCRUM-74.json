@@ -12,13 +12,13 @@
       "id": "AC2",
       "text": "User Action: Selects a housemate. Expected System Behavior: That housemate’s profile opens (see SCRUM-72 and SCRUM-63).",
       "verify": "test",
-      "note": "Placeholder until SCRUM-72 and SCRUM-63 are built: a housemate opens a stand-in profile screen (README Conflicts row 35)."
+      "note": "Team decision (Anthony, 2026-11-30): the housemate's profile drops down under their row, like a chore card's details: when they joined, this week's progress and their preferred chores (SCRUM-63, README Conflicts row 59)."
     },
     {
       "id": "AC3",
       "text": "The household manager card shows the current household manager. With no manager, it shows “No Household Manager assigned” and a “Become household manager” button (see SCRUM-62).",
       "verify": "test",
-      "note": "Until SCRUM-62 is built there is no household manager: the card shows “No Household Manager assigned” without the “Become household manager” button. Its test is written but skipped until then, so this AC stays open (README Conflicts row 35)."
+      "note": "The card follows who manages chores (SCRUM-105): the owner in “Owner manages”; the elected manager or “No Household Manager assigned” with “Become household manager” in “Elect a manager”; no card at all in “No manager” (Anthony, 2026-12-02)."
     },
     {
       "id": "AC4",

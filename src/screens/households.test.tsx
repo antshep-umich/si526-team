@@ -19,6 +19,9 @@ const household: Household = {
   name: "Maple St House",
   inviteCode: "K7Q2MXAB",
   assignmentMethod: null,
+  managementStyle: "none",
+  managerId: null,
+  invitedUserIds: [],
   createdAt: "2026-10-17T00:00:00.000Z",
   role: "owner",
   members: [
@@ -47,8 +50,9 @@ describe("ChooseHousehold", () => {
 });
 
 describe("CreateHousehold", () => {
-  async function submit(name: string) {
+  async function submit(name: string, style: string | null = "Elect a manager") {
     if (name) await userEvent.type(screen.getByLabelText("Household Name"), name);
+    if (style) await userEvent.click(screen.getByRole("radio", { name: style }));
     await userEvent.click(screen.getByRole("button", { name: "Create a household" }));
   }
 
@@ -78,7 +82,7 @@ describe("CreateHousehold", () => {
 
     await submit("  Maple St House ");
 
-    expect(createHousehold).toHaveBeenCalledWith("Maple St House");
+    expect(createHousehold).toHaveBeenCalledWith("Maple St House", "election");
     expect(onCreated).toHaveBeenCalledWith(household);
   });
 
@@ -89,6 +93,40 @@ describe("CreateHousehold", () => {
     await submit("Maple St House");
 
     expect(screen.getByRole("alert")).toHaveTextContent("You're already in a household");
+  });
+
+  it("AC1: asks who manages chores, with nothing chosen, and the whole option selects it", { tags: ["SCRUM-105"] }, async () => {
+    render(<CreateHousehold onCreated={() => {}} onBack={() => {}} />);
+
+    const group = screen.getByRole("radiogroup", { name: "Who manages chores" });
+    const options = screen.getAllByRole("radio");
+    expect(options.map((o) => o.getAttribute("aria-label"))).toEqual(["Owner manages", "Elect a manager", "No manager"]);
+    expect(options.every((o) => o.getAttribute("aria-checked") === "false")).toBe(true);
+    expect(group).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "No manager" })).toHaveAccessibleDescription("Anyone can edit and reassign any chore.");
+    expect(screen.getByText("You can change this later on your profile.")).toBeInTheDocument();
+
+    // Tapping the description, not just the name, picks it.
+    await userEvent.click(screen.getByText("Only the household owner edits and reassigns chores."));
+    expect(screen.getByRole("radio", { name: "Owner manages" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("AC13: asks to choose who manages chores before calling the server", { tags: ["SCRUM-105"] }, async () => {
+    render(<CreateHousehold onCreated={() => {}} onBack={() => {}} />);
+
+    await submit("Maple St House", null);
+
+    expect(screen.getByText("Choose who manages chores.")).toBeInTheDocument();
+    expect(createHousehold).not.toHaveBeenCalled();
+  });
+
+  it("sends the chosen style", async () => {
+    createHousehold.mockResolvedValue({ ok: true, household });
+    render(<CreateHousehold onCreated={() => {}} onBack={() => {}} />);
+
+    await submit("Maple St House", "No manager");
+
+    expect(createHousehold).toHaveBeenCalledWith("Maple St House", "none");
   });
 
   it("goes Back", async () => {

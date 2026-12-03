@@ -55,12 +55,13 @@ describe("households model", () => {
   });
 
   it("creates the household and its owner's membership in one write", async () => {
-    await createHouseholdWithOwner({ name: "Maple St House", inviteCode: "ABCDEFGH", ownerId: "ana" });
+    await createHouseholdWithOwner({ name: "Maple St House", inviteCode: "ABCDEFGH", ownerId: "ana", managementStyle: "election" });
 
     expect(prisma.household.create).toHaveBeenCalledWith({
       data: {
         name: "Maple St House",
         inviteCode: "ABCDEFGH",
+        managementStyle: "election",
         memberships: { create: { userId: "ana", role: "owner" } },
       },
     });
@@ -73,7 +74,7 @@ describe("households model", () => {
   });
 
   it.each([
-    ["createHouseholdWithOwner", () => createHouseholdWithOwner({ name: "n", inviteCode: "c", ownerId: "u" }), "create"],
+    ["createHouseholdWithOwner", () => createHouseholdWithOwner({ name: "n", inviteCode: "c", ownerId: "u", managementStyle: "none" }), "create"],
     ["setInviteCode", () => setInviteCode("h1", "c"), "update"],
   ] as const)("%s reports a taken code as UniqueConflictError", async (_name, write, method) => {
     prisma.household[method].mockRejectedValue(prismaUniqueViolation());
@@ -85,7 +86,7 @@ describe("households model", () => {
     const outage = new Error("Can't reach database server");
     prisma.household.create.mockRejectedValue(outage);
 
-    await expect(createHouseholdWithOwner({ name: "n", inviteCode: "c", ownerId: "u" })).rejects.toBe(outage);
+    await expect(createHouseholdWithOwner({ name: "n", inviteCode: "c", ownerId: "u", managementStyle: "none" })).rejects.toBe(outage);
   });
 
   it("checks the Household table for the health check", async () => {
