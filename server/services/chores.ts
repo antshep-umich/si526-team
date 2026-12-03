@@ -7,9 +7,11 @@ import {
   CHORE_NOTES_MAX_LENGTH,
 } from "../../shared/chores.js";
 import { parseChoreType } from "../../shared/preferences.js";
+import { nextDueDate, parseRepeat } from "../../shared/repeat.js";
 import {
   createChore as insertChore,
   createChoreHistoryEvent,
+  deleteChore as removeChore,
   findChoreHistory,
   findChoreInHousehold,
   findChoresAssignedTo,
@@ -90,8 +92,15 @@ export async function getChoreHistory(membership: Membership, choreId: string) {
   };
 }
 
-/** `category` (SCRUM-61) is optional: missing, null or "" means none. */
-type ChoreInput = { name: string; assigneeId: string; dueDate: string; notes: unknown; category?: unknown };
+/** `category` (SCRUM-61) and `repeat` (SCRUM-104) are optional: missing, null or "" means none. */
+type ChoreInput = {
+  name: string;
+  assigneeId: string;
+  dueDate: string;
+  notes: unknown;
+  category?: unknown;
+  repeat?: unknown;
+};
 
 /**
  * Checks the Add chore / Edit chore form. The due date can't be in the past: the screen
@@ -126,11 +135,15 @@ async function checkChoreInput(membership: Membership, input: ChoreInput, keptDu
   const category = noCategory ? null : parseChoreType(input.category);
   if (!noCategory && !category) throw new ServiceError("VALIDATION_ERROR", "Choose a category from the list.");
 
+  // SCRUM-104: optional; "none" is the form's "Does not repeat".
+  const repeat = parseRepeat(input.repeat);
+  if (repeat === undefined) throw new ServiceError("VALIDATION_ERROR", "Choose how often this chore repeats from the list.");
+
   const assignee = await findMembershipByUser(input.assigneeId);
   if (assignee?.householdId !== membership.householdId) {
     throw new ServiceError("ASSIGNEE_NOT_IN_HOUSEHOLD", "That person isn't in your household.");
   }
-  return { name, notes, assigneeId: input.assigneeId, dueDate, category };
+  return { name, notes, assigneeId: input.assigneeId, dueDate, category, repeat };
 }
 
 /** Adds a chore (SCRUM-6). Any member can add one and assign it to any member, including themself. */
@@ -199,18 +212,31 @@ function assertAssignee(membership: Membership, chore: ChoreWithPeople) {
   }
 }
 
-/** Marks a chore done now. Doing it twice is harmless: the first time stands. */
+/**
+ * Marks a chore done now. Doing it twice is harmless: the first time stands. A repeating chore
+ * adds the next one, the same but due one interval later (SCRUM-104 AC3, AC7).
+ */
 export async function completeChore(membership: Membership, choreId: string): Promise<ChoreWithPeople> {
   const chore = await findOwnChore(membership, choreId);
   assertAssignee(membership, chore);
   if (chore.completedAt) return chore;
 
   const completedAt = new Date();
+  const next =
+    chore.repeat && chore.assigneeId
+      ? {
+          householdId: chore.householdId,
+          name: chore.name,
+          notes: chore.notes,
+          category: chore.category,
+          assigneeId: chore.assigneeId,
+          dueDate: utcDate(nextDueDate(chore.dueDate.toISOString().slice(0, 10), chore.repeat)),
+          createdById: membership.userId,
+          repeat: chore.repeat,
+        }
+      : null;
 
-  const updatedChore = await setChoreCompletion(chore.id, {
-    completedAt,
-    completedById: membership.userId,
-  });
+  const updatedChore = await setChoreCompletion(chore.id, { completedAt, completedById: membership.userId }, next);
 
   await createChoreHistoryEvent({
     choreId: chore.id,
@@ -222,7 +248,10 @@ export async function completeChore(membership: Membership, choreId: string): Pr
   return updatedChore;
 }
 
-/** Undoes "done": the chore goes back to To do, or Overdue if its due date has passed. */
+/**
+ * Undoes "done": the chore goes back to To do, or Overdue if its due date has passed. For a
+ * repeating chore, the one marking it done added goes too, unless it's done (SCRUM-104 AC6).
+ */
 export async function undoChore(membership: Membership, choreId: string): Promise<ChoreWithPeople> {
   const chore = await findOwnChore(membership, choreId);
   assertAssignee(membership, chore);
@@ -241,4 +270,18 @@ export async function undoChore(membership: Membership, choreId: string): Promis
   });
 
   return updatedChore;
+}
+
+/**
+ * Deletes a chore, from Edit chore: those who may edit it may delete it (the household manager,
+ * or anyone with no manager; Anthony, 2026-12-02). Its history goes with it; a chore that
+ * repeats adds nothing, and the past ones it came from stay (SCRUM-104 AC5).
+ */
+export async function deleteChore(membership: Membership, choreId: string): Promise<void> {
+  const chore = await findOwnChore(membership, choreId);
+  const { managementStyle, managerId } = householdRules(await findHouseholdWithMembers(membership.householdId));
+  if (!canEditChore({ managementStyle, managerId }, membership.userId)) {
+    throw new ServiceError("NOT_ALLOWED_TO_EDIT", "Only the household manager can delete chores.");
+  }
+  await removeChore(membership.householdId, chore.id);
 }

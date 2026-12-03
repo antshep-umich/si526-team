@@ -5,6 +5,7 @@ import type { ChoreType } from "../../shared/preferences.js";
 import { currentMembership } from "../middleware/household.js";
 import {
   addChore,
+  deleteChore,
   completeChore,
   editChore,
   getChore,
@@ -37,6 +38,7 @@ export function toChoreResponse(chore: ChoreWithPeople): ChoreResponse {
     completedBy: toPerson(chore.completedBy),
     // Only CHORE_TYPES ids are ever saved (services/chores.ts).
     category: chore.category as ChoreType | null,
+    repeat: chore.repeat,
   };
 }
 
@@ -60,7 +62,7 @@ export const history: RequestHandler = async (_req, res) => {
   res.status(HttpStatus.OK).json(body);
 };
 
-/** POST /api/chores { name, assigneeId, dueDate, notes?, category? }: 201 with the chore and its Location. */
+/** POST /api/chores { name, assigneeId, dueDate, notes?, category?, repeat? }: 201 with the chore and its Location. */
 export const create: RequestHandler = async (req, res) => {
   const chore = await addChore(currentMembership(res), {
     name: bodyText(req, "name"),
@@ -68,11 +70,12 @@ export const create: RequestHandler = async (req, res) => {
     dueDate: bodyText(req, "dueDate"),
     notes: req.body?.notes,
     category: req.body?.category,
+    repeat: req.body?.repeat,
   });
   res.status(HttpStatus.CREATED).location(`/api/chores/${chore.id}`).json(toChoreResponse(chore));
 };
 
-/** PATCH /api/chores/:id { name, assigneeId, dueDate, notes?, category? }: 200 with the edited chore (owner or creator). */
+/** PATCH /api/chores/:id { name, assigneeId, dueDate, notes?, category?, repeat? }: 200 with the edited chore (household manager). */
 export const update: RequestHandler = async (req, res) => {
   const chore = await editChore(currentMembership(res), param(req.params.id), {
     name: bodyText(req, "name"),
@@ -80,8 +83,15 @@ export const update: RequestHandler = async (req, res) => {
     dueDate: bodyText(req, "dueDate"),
     notes: req.body?.notes,
     category: req.body?.category,
+    repeat: req.body?.repeat,
   });
   res.status(HttpStatus.OK).json(toChoreResponse(chore));
+};
+
+/** DELETE /api/chores/:id: 204; the chore and its history are gone (household manager, from Edit chore). */
+export const remove: RequestHandler = async (req, res) => {
+  await deleteChore(currentMembership(res), param(req.params.id));
+  res.status(HttpStatus.NO_CONTENT).end();
 };
 
 /** GET /api/chores/:id: 200 with one of the household's chores. */

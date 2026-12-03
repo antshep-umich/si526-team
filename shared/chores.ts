@@ -3,6 +3,7 @@
 
 import type { ChoreType } from "./preferences.js";
 import type { ManagementStyle } from "./management.js";
+import type { RepeatInterval } from "./repeat.js";
 
 export const CHORE_NAME_MAX_LENGTH = 60;
 export const CHORE_NOTES_MAX_LENGTH = 200;
@@ -30,6 +31,8 @@ export interface ChoreResponse {
   completedBy: ChorePerson | null;
   /** SCRUM-61: one of CHORE_TYPES, or null for none. The API always sends it. */
   category?: ChoreType | null;
+  /** SCRUM-104: how often it repeats, or null. The API always sends it. */
+  repeat?: RepeatInterval | null;
 }
 
 /** Body of GET /api/chores. */
@@ -46,6 +49,8 @@ export interface NewChoreRequest {
   notes?: string;
   /** SCRUM-61: one of CHORE_TYPES (shared/preferences.ts). Optional. */
   category?: ChoreType;
+  /** SCRUM-104: a RepeatInterval, or "none" (the default). Optional. */
+  repeat?: RepeatInterval | "none";
 }
 
 /** Body of PATCH /api/chores/:id: the whole form, as on Add chore. */

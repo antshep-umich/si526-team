@@ -82,31 +82,45 @@ model Membership {
   @@index([managerVoteForId])
 }
 
+// SCRUM-104 (shared/repeat.ts REPEAT_OPTIONS).
+enum RepeatInterval {
+  daily
+  weekly
+  biweekly
+  monthly
+}
+
 // A chore in a household (TECH_SPEC section 5). Status is worked out, not stored:
 // done = completedAt is set; overdue = not done and dueDate is before today;
 // late = completed after its due date. "Today" is the phone's own date, which is
 // why dueDate is a date without a time.
 model Chore {
-  id            String    @id @default(uuid()) @db.Uuid
-  householdId   String    @db.Uuid
-  name          String    @db.VarChar(60)
-  notes         String?   @db.VarChar(200)
+  id             String          @id @default(uuid()) @db.Uuid
+  householdId    String          @db.Uuid
+  name           String          @db.VarChar(60)
+  notes          String?         @db.VarChar(200)
   // SCRUM-61: one of shared/preferences.ts CHORE_TYPES, chosen in Add chore (optional).
-  category      String?
+  category       String?
   // Required by the app; becomes null only if that account is deleted.
-  assigneeId    String?
-  dueDate       DateTime  @db.Date
-  completedAt   DateTime?
-  completedById String?
-  createdById   String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  assigneeId     String?
+  dueDate        DateTime        @db.Date
+  completedAt    DateTime?
+  completedById  String?
+  createdById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  // SCRUM-104: how often it repeats (null: it doesn't). Marking it done adds the next one.
+  repeat         RepeatInterval?
+  // The repeating chore whose completion created this one, so undoing that removes it.
+  recurredFromId String?         @unique @db.Uuid
 
-  household   Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
-  assignee    User?          @relation("ChoreAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
-  completedBy User?          @relation("ChoreCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
-  createdBy   User?          @relation("ChoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  history     ChoreHistory[]
+  household    Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  assignee     User?          @relation("ChoreAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  completedBy  User?          @relation("ChoreCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  createdBy    User?          @relation("ChoreCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  history      ChoreHistory[]
+  recurredFrom Chore?         @relation("ChoreRecurrence", fields: [recurredFromId], references: [id], onDelete: SetNull)
+  recurredAs   Chore?         @relation("ChoreRecurrence")
 
   @@index([householdId, dueDate])
   @@index([householdId, completedAt])
