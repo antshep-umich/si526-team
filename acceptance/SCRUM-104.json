@@ -1,0 +1,51 @@
+{
+  "story": "SCRUM-104",
+  "title": "Recurring chore functionality",
+  "epic": { "key": "SCRUM-1", "title": "Chore Tracking" },
+  "criteria": [
+    {
+      "id": "AC1",
+      "text": "User Action: User adds or edits a chore. Expected System Behavior: The form shows an optional \"Repeat\" field with Does not repeat (default), Daily, Weekly, Every 2 weeks, and Monthly.",
+      "verify": "test"
+    },
+    {
+      "id": "AC2",
+      "text": "User Action: User saves a chore with a repeat option selected. Expected System Behavior: The chore is saved, and its card and detail screen show the repeat interval (e.g., \"Repeats weekly\").",
+      "verify": "test",
+      "note": "The detail screen is the chore card's dropdown (SCRUM-7 AC11)."
+    },
+    {
+      "id": "AC3",
+      "text": "User Action: The assignee marks a recurring chore as done. Expected System Behavior: The current chore is recorded as completed in history, and a new chore is created with the same name, description, category, assignee, and repeat interval. Its due date is the previous due date plus the interval.",
+      "verify": "test"
+    },
+    {
+      "id": "AC4",
+      "text": "User Action: User changes a recurring chore's repeat option to \"Does not repeat\" and saves. Expected System Behavior: The chore stops repeating. Completing it creates no new chore.",
+      "verify": "test"
+    },
+    {
+      "id": "AC5",
+      "text": "User Action: User deletes a recurring chore. Expected System Behavior: Only that chore is deleted. No new chore is created, and past completed chores stay in history.",
+      "verify": "test",
+      "note": "Deleting is in Edit chore, for those who may edit (the household manager, or anyone with no manager; Anthony, 2026-12-02)."
+    },
+    {
+      "id": "AC6",
+      "text": "User Action: User undoes a \"done\" on a recurring chore. Expected System Behavior: The chore goes back to not done, and the chore created when it was completed is removed.",
+      "verify": "test",
+      "note": "If the new chore was already marked done, it stays (builder's call, 2026-12-02)."
+    },
+    {
+      "id": "AC7",
+      "text": "User Action: A monthly chore is due on a day that doesn't exist in the next month (e.g., Jan 31). Expected System Behavior: The next due date is the last day of that month (e.g., Feb 28 or 29).",
+      "verify": "test"
+    },
+    {
+      "id": "AC8",
+      "text": "Error Condition: User selects a repeat option but leaves the due date empty. Expected message: \"Add a due date to make this chore repeat.\"",
+      "verify": "manual",
+      "note": "Can't happen: Add and Edit chore already require a due date (SCRUM-6), so a repeating chore always has one."
+    }
+  ]
+}

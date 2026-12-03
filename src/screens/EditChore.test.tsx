@@ -1,5 +1,5 @@
 // Edit chore (Figma "Home - Edit chore"): the Add chore form, filled in with the chore's.
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChoreType } from "../../shared/preferences.ts";
@@ -7,12 +7,13 @@ import type { Household } from "../api/households.ts";
 import type { Chore } from "../chores.ts";
 import EditChore from "./EditChore.tsx";
 
-const { editChore, listChores, getCurrentHousehold } = vi.hoisted(() => ({
+const { editChore, listChores, getCurrentHousehold, deleteChore } = vi.hoisted(() => ({
+  deleteChore: vi.fn(),
   editChore: vi.fn(),
   listChores: vi.fn(),
   getCurrentHousehold: vi.fn(),
 }));
-vi.mock("../api/chores.ts", () => ({ editChore, listChores }));
+vi.mock("../api/chores.ts", () => ({ editChore, listChores, deleteChore }));
 vi.mock("../api/households.ts", () => ({ getCurrentHousehold }));
 
 const member = (userId: string, name: string) => ({
@@ -50,7 +51,7 @@ const chore: Chore = {
 };
 
 function renderEditChore(edited: Chore = chore) {
-  const callbacks = { onSaved: vi.fn(), onCancel: vi.fn() };
+  const callbacks = { onSaved: vi.fn(), onCancel: vi.fn(), onDeleted: vi.fn() };
   render(<EditChore household={household} userId="u-ana" chore={edited} {...callbacks} />);
   return callbacks;
 }
@@ -184,5 +185,59 @@ describe("Suggested housemates when editing", { tags: ["SCRUM-64"] }, () => {
     expect(screen.getByRole("option", { name: "Ben Ito · Prefers this chore · 0 open chores" })).toBeInTheDocument();
     expect(suggested).toContainElement(screen.getByRole("option", { name: /^Ben Ito/ }));
     expect(screen.getByRole("group", { name: "Everyone else" })).toContainElement(screen.getByRole("option", { name: "You" }));
+  });
+});
+
+describe("Repeat in Edit chore", { tags: ["SCRUM-104"] }, () => {
+  it("AC1: shows the chore's repeat, filled in", () => {
+    renderEditChore({ ...chore, repeat: "biweekly" });
+    expect(screen.getByRole("combobox", { name: "Repeat" })).toHaveTextContent("Every 2 weeks");
+  });
+
+  it("AC4: changing it to Does not repeat saves that", async () => {
+    editChore.mockResolvedValue({ ok: true, chore });
+    renderEditChore({ ...chore, repeat: "weekly" });
+    await userEvent.click(screen.getByRole("combobox", { name: "Repeat" }));
+    await userEvent.click(screen.getByRole("option", { name: "Does not repeat" }));
+
+    await save();
+
+    expect(editChore).toHaveBeenCalledWith("c1", expect.not.objectContaining({ repeat: expect.anything() }));
+  });
+});
+
+describe("Deleting a chore from Edit chore", () => {
+  it("asks first; Delete deletes it and leaves", async () => {
+    deleteChore.mockResolvedValue({ ok: true });
+    const { onDeleted } = renderEditChore();
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete chore" }));
+    const confirm = screen.getByRole("alertdialog");
+    expect(confirm).toHaveTextContent("Delete Take out trash? This can't be undone.");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Delete" }));
+
+    expect(deleteChore).toHaveBeenCalledWith("c1");
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+  });
+
+  it("Cancel keeps the chore", async () => {
+    const { onDeleted } = renderEditChore();
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete chore" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
+
+    expect(deleteChore).not.toHaveBeenCalled();
+    expect(onDeleted).not.toHaveBeenCalled();
+  });
+
+  it("says when it couldn't delete", async () => {
+    deleteChore.mockResolvedValue({ ok: false, code: "NETWORK_ERROR" });
+    const { onDeleted } = renderEditChore();
+
+    await userEvent.click(screen.getByRole("button", { name: "Delete chore" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByText("Couldn't delete this chore. Please try again.")).toBeInTheDocument();
+    expect(onDeleted).not.toHaveBeenCalled();
   });
 });

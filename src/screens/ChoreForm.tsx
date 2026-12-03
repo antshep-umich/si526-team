@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { createChore, editChore, listChores } from "../api/chores.ts";
+import { useEffect, useId, useState } from "react";
+import { createChore, deleteChore, editChore, listChores } from "../api/chores.ts";
 import { getCurrentHousehold, type Household } from "../api/households.ts";
 import Button from "../components/Button.tsx";
+import Collapse from "../components/Collapse.tsx";
 import DateField from "../components/DateField.tsx";
 import PickerField from "../components/PickerField.tsx";
 import TextArea from "../components/TextArea.tsx";
@@ -10,6 +11,7 @@ import type { Chore } from "../chores.ts";
 import { today as localToday } from "../dates.ts";
 import { CHORE_NAME_MAX_LENGTH, CHORE_NOTES_MAX_LENGTH, type ChoreResponse } from "../../shared/chores.ts";
 import { CHORE_TYPES, type ChoreType } from "../../shared/preferences.ts";
+import { REPEAT_OPTIONS, type RepeatInterval } from "../../shared/repeat.ts";
 import { assigneeOptions, openChoreCounts } from "../suggestions.ts";
 import Header from "./Header.tsx";
 import styles from "./ChoreForm.module.css";
@@ -27,11 +29,18 @@ type ChoreFormProps = {
   chore?: Chore;
   onSaved: (chore: ChoreResponse) => void;
   onCancel: () => void;
+  /** Edit chore only: after "Delete chore" (the household manager, or anyone with no manager). */
+  onDeleted?: () => void;
 };
 
 type Errors = Partial<Record<"name" | "assignee" | "dueDate" | "notes", string>>;
 
 const SAVE_FAILED = "Couldn't save this chore. Please try again.";
+/** Not in a story yet (placeholder): deleting failed. */
+const DELETE_FAILED = "Couldn't delete this chore. Please try again.";
+
+/** SCRUM-104 AC1. Not in Figma yet: the Add and Edit chore frames have no Repeat field. */
+const REPEAT_PICKS = REPEAT_OPTIONS.map((o) => ({ value: o.id, label: o.label }));
 /** SCRUM-64 AC7's words, when preferences or chore counts couldn't load. */
 export const NO_SUGGESTIONS = "Suggestions aren’t available right now.";
 
@@ -67,7 +76,8 @@ function validate(
   return errors;
 }
 
-export default function ChoreForm({ household: initialHousehold, userId, chore, onSaved, onCancel }: ChoreFormProps) {
+export default function ChoreForm({ household: initialHousehold, userId, chore, onSaved, onCancel, onDeleted }: ChoreFormProps) {
+  const id = useId();
   // Re-read the household so anyone who joined since log in can be picked.
   const [household, setHousehold] = useState(initialHousehold);
   const [name, setName] = useState(chore?.name ?? "");
@@ -75,6 +85,11 @@ export default function ChoreForm({ household: initialHousehold, userId, chore, 
   // SCRUM-61: optional; "" is "No category".
   const [category, setCategory] = useState<ChoreType | "">(chore?.category ?? "");
   const [dueDate, setDueDate] = useState(chore?.dueDate ?? "");
+  // SCRUM-104: "none" is "Does not repeat", the default.
+  const [repeat, setRepeat] = useState<RepeatInterval | "none">(chore?.repeat ?? "none");
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [notes, setNotes] = useState(chore?.notes ?? "");
   const [errors, setErrors] = useState<Errors>({});
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -114,6 +129,7 @@ export default function ChoreForm({ household: initialHousehold, userId, chore, 
       dueDate,
       ...(notes.trim() ? { notes: notes.trim() } : {}),
       ...(category ? { category } : {}),
+      ...(repeat !== "none" ? { repeat } : {}),
     };
     const result = chore ? await editChore(chore.id, fields) : await createChore(fields);
     setSaving(false);
@@ -130,6 +146,16 @@ export default function ChoreForm({ household: initialHousehold, userId, chore, 
     if (result.code === "NOT_ALLOWED_TO_EDIT") return setSaveError("Something went wrong. Please try again.");
     if (result.code === "CHORE_NOT_FOUND") return setSaveError("Chore no longer available.");
     setSaveError(SAVE_FAILED);
+  }
+
+  async function remove() {
+    if (!chore || !onDeleted) return;
+    setDeleting(true);
+    setDeleteError(null);
+    const result = await deleteChore(chore.id);
+    setDeleting(false);
+    if (!result.ok) return setDeleteError(DELETE_FAILED);
+    onDeleted();
   }
 
   return (
@@ -181,6 +207,13 @@ export default function ChoreForm({ household: initialHousehold, userId, chore, 
             onChange={setDueDate}
             error={errors.dueDate}
           />
+          <PickerField
+            label="Repeat"
+            placeholder="Does not repeat"
+            options={REPEAT_PICKS}
+            value={repeat}
+            onChange={(value) => setRepeat(value as RepeatInterval | "none")}
+          />
           <TextArea
             label="Notes (optional)"
             placeholder="Add any details…"
@@ -197,6 +230,40 @@ export default function ChoreForm({ household: initialHousehold, userId, chore, 
           <Button type="button" variant="outline" fullWidth onClick={onCancel}>
             Cancel
           </Button>
+          {chore && onDeleted && (
+            // Not in Figma yet (placeholder): Delete, with a confirmation rolling down as for leaving (SCRUM-75).
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                fullWidth
+                aria-expanded={confirmingDelete}
+                aria-controls={`${id}-delete`}
+                onClick={() => {
+                  setConfirmingDelete((open) => !open);
+                  setDeleteError(null);
+                }}
+              >
+                Delete chore
+              </Button>
+              <Collapse open={confirmingDelete} id={`${id}-delete`}>
+                <div className={styles.confirm} role="alertdialog" aria-labelledby={`${id}-delete-question`}>
+                  <p id={`${id}-delete-question`} className={styles.question}>
+                    Delete {chore.name}? This can't be undone.
+                  </p>
+                  <FormError message={deleteError} />
+                  <div className={styles.confirmButtons}>
+                    <Button type="button" onClick={remove} disabled={deleting}>
+                      {deleting ? "Deleting…" : "Delete"}
+                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setConfirmingDelete(false)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              </Collapse>
+            </>
+          )}
         </div>
       </form>
     </main>

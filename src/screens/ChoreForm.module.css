@@ -24,3 +24,22 @@
   flex-direction: column;
   gap: 12px;
 }
+
+/* Delete chore's confirmation (placeholder, like Leave household's). */
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 4px;
+}
+
+.question {
+  font: var(--type-small);
+  color: var(--color-text-default);
+}
+
+.confirmButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}

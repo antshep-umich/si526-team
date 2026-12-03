@@ -1,6 +1,7 @@
 // What the chore list shows, worked out from the API's chores (SCRUM-7 and SCRUM-8).
 // Status isn't stored: it comes from the dates, in the phone's time zone.
 import type { ChoreResponse } from "../shared/chores.ts";
+import { repeatLabel } from "../shared/repeat.ts";
 import type { ChoreStatus } from "./components/ChoreCard.tsx";
 import { addDays, describeDay, localDateOf, startOfWeek } from "./dates.ts";
 
@@ -37,7 +38,9 @@ export function choreDetails(chore: Chore, userId: string, today: string): strin
   const who = !chore.assignee ? "Unassigned" : isMine(chore, userId) ? "You" : chore.assignee.name;
   const due = `due ${describeDay(chore.dueDate, today)}`;
   const completed = doneOn(chore);
-  return completed ? `${who} · done ${describeDay(completed, today)}` : `${who} · ${due}`;
+  const line = completed ? `${who} · done ${describeDay(completed, today)}` : `${who} · ${due}`;
+  // SCRUM-104 AC2: "Repeats weekly".
+  return chore.repeat ? `${line} · ${repeatLabel(chore.repeat)}` : line;
 }
 
 /** Chores still to do: overdue ones first, then the soonest due. */

@@ -207,6 +207,8 @@ Better Auth reads and writes its own tables: `user`, `session`, `account` and `v
 | completedAt | timestamp, nullable | set when the assignee marks it done; cleared on undo |
 | completedById | FK → user, nullable | who marked it done (always the assignee today) |
 | createdById | FK → user, nullable | null if that account is deleted later |
+| repeat | enum: `daily`, `weekly`, `biweekly`, `monthly`, nullable | SCRUM-104: how often it repeats (null: it doesn't). Migration `20261202180000_add_recurring_chores` |
+| recurredFromId | FK → Chore, unique, nullable | the repeating chore whose completion added this one; undoing that completion removes this one while it's not done. `SET NULL` if that chore is deleted |
 | createdAt / updatedAt | timestamp | |
 | | | indexes on (householdId, dueDate) and (householdId, completedAt) |
 
@@ -273,9 +275,10 @@ Every route except `/api/auth/*` and `/api/health` requires a session. **Authori
 | POST | `/api/chores` | add a chore: `{ name, assigneeId, dueDate, notes?, category? }` (`category`: a chore type from `shared/preferences.ts`, SCRUM-61) |
 | GET | `/api/chores/history` | the caller's chore history (SCRUM-44): every chore in the household assigned to them, done or not and however old, latest due first. The app filters and sorts it |
 | GET | `/api/chores/:id` | one chore |
-| POST | `/api/chores/:id/complete` | mark it done (assignee only; repeating it changes nothing) |
-| DELETE | `/api/chores/:id/complete` | undo it (assignee only) |
-| PATCH | `/api/chores/:id` | edit a chore, from the pencil in its dropdown: `{ name, assigneeId, dueDate, notes?, category? }`, the whole Edit chore form (no `category` clears it). The household manager only, or anyone in a household with no manager (`canEditChore` in `shared/chores.ts`, SCRUM-62 AC10–AC11, SCRUM-105); a new assignee and the previous one are notified; a due date that has passed may stay, but can't move to another past day; a new due date adds a `due_date_changed` history event |
+| POST | `/api/chores/:id/complete` | mark it done (assignee only; repeating it changes nothing). A repeating chore adds the next one in the same transaction: same name, notes, category, assignee and repeat, due one interval later (monthly keeps the day, or the month's last day; `shared/repeat.ts`) |
+| DELETE | `/api/chores/:id/complete` | undo it (assignee only); the chore its completion added goes too, unless that one is done |
+| DELETE | `/api/chores/:id` | delete a chore and its history, from Edit chore: 204. The household manager only, or anyone with no manager (`canEditChore`; Anthony, 2026-12-02). A repeating chore adds nothing; past ones stay |
+| PATCH | `/api/chores/:id` | edit a chore, from the pencil in its dropdown: `{ name, assigneeId, dueDate, notes?, category?, repeat? }`, the whole Edit chore form (no `category` clears it). The household manager only, or anyone in a household with no manager (`canEditChore` in `shared/chores.ts`, SCRUM-62 AC10–AC11, SCRUM-105); a new assignee and the previous one are notified; a due date that has passed may stay, but can't move to another past day; a new due date adds a `due_date_changed` history event |
 | DELETE | `/api/chores/:id` | delete a chore. **Not built** (no design yet) |
 
 `GET /api/me` isn't built; `GET /api/households/current` and Better Auth's session cover it.
@@ -408,7 +411,7 @@ Email is not needed for the MVP. When a later cycle needs it (reminders, passwor
 ## 11. Open questions
 
 - One household per user for the MVP? This spec assumes yes; the Membership table allows more later.
-- Who can delete a chore? Still open. (Decided: only the assignee marks a chore done; editing and reassigning is the household manager's, or anyone's in a household with no manager (SCRUM-105, Anthony, 2026-12-02), replacing the owner-or-creator rule of 2026-11-19 and "anyone while it's unassigned" of 2026-11-22.)
+- Who can delete a chore? Decided (Anthony, 2026-12-02): whoever may edit it, from Edit chore. (Also decided: only the assignee marks a chore done; editing and reassigning is the household manager's, or anyone's in a household with no manager (SCRUM-105, Anthony, 2026-12-02), replacing the owner-or-creator rule of 2026-11-19 and "anyone while it's unassigned" of 2026-11-22.)
 - What happens when the owner leaves? Decided (Anthony, 2026-12-02): the longest-standing member becomes owner, in every management style; in "Owner manages" they also become manager.
 - Recurring chores: are they needed in cycle 1? Discovery research should decide.
 

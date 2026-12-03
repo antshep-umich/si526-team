@@ -60,6 +60,7 @@ describe("POST /api/chores", () => {
       completedAt: null,
       completedBy: null,
       category: null,
+      repeat: null,
     });
   });
 
@@ -311,7 +312,7 @@ describe("POST and DELETE /api/chores/:id/complete", () => {
 describe("HTTP details", () => {
   it.each([
     ["delete", "/api/chores", "GET, POST, HEAD"],
-    ["post", "/api/chores/00000000-0000-4000-9000-000000000001", "GET, PATCH, HEAD"],
+    ["post", "/api/chores/00000000-0000-4000-9000-000000000001", "GET, PATCH, DELETE, HEAD"],
     ["get", "/api/chores/00000000-0000-4000-9000-000000000001/complete", "POST, DELETE"],
   ] as const)("answers %s %s with 405 and Allow: %s", async (method, path, allow) => {
     await household();

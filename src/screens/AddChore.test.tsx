@@ -500,3 +500,34 @@ describe("Suggested housemates in Assigned to", { tags: ["SCRUM-64"] }, () => {
     expect(screen.getByRole("combobox", { name: "Assigned to" })).toHaveTextContent("Dev Rao");
   });
 });
+
+describe("Repeat in Add chore", { tags: ["SCRUM-104"] }, () => {
+  it("AC1: an optional Repeat field, Does not repeat by default, with Daily, Weekly, Every 2 weeks and Monthly", async () => {
+    renderAddChore();
+    const repeat = screen.getByRole("combobox", { name: "Repeat" });
+    expect(repeat).toHaveTextContent("Does not repeat");
+
+    await userEvent.click(repeat);
+
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Does not repeat",
+      "Daily",
+      "Weekly",
+      "Every 2 weeks",
+      "Monthly",
+    ]);
+  });
+
+  it("AC2: a chore saved with a repeat sends it", async () => {
+    renderAddChore();
+    await userEvent.type(screen.getByLabelText("Chore name"), "Water plants");
+    await pick("You");
+    setDueDate("2026-10-30");
+    await userEvent.click(screen.getByRole("combobox", { name: "Repeat" }));
+    await userEvent.click(screen.getByRole("option", { name: "Weekly" }));
+
+    await submit();
+
+    expect(createChore).toHaveBeenCalledWith({ name: "Water plants", assigneeId: "u-ana", dueDate: "2026-10-30", repeat: "weekly" });
+  });
+});

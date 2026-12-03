@@ -10,7 +10,10 @@ import {
 } from "./chores.js";
 
 const { prisma } = vi.hoisted(() => ({
-  prisma: { chore: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() } },
+  prisma: {
+    $transaction: vi.fn(),
+    chore: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
+  },
 }));
 vi.mock("../db.js", () => ({ getPrisma: () => prisma }));
 
@@ -22,6 +25,7 @@ const people = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  prisma.$transaction.mockImplementation((work: (tx: typeof prisma) => unknown) => work(prisma));
 });
 
 describe("chores model", () => {

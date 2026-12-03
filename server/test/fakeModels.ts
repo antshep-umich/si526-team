@@ -35,6 +35,8 @@ interface ChoreRow {
   createdById: string | null;
   createdAt: Date;
   updatedAt: Date;
+  repeat: "daily" | "weekly" | "biweekly" | "monthly" | null;
+  recurredFromId: string | null;
 }
 
 interface ChoreHistoryRow {
@@ -339,6 +341,8 @@ export const createChore: typeof choresModel.createChore = async (data) => {
     id: `00000000-0000-4000-9000-${String(db.chores.length + 1).padStart(12, "0")}`,
     ...data,
     category: data.category ?? null,
+    repeat: data.repeat ?? null,
+    recurredFromId: null,
     completedAt: null,
     completedById: null,
     createdAt: now,
@@ -355,11 +359,29 @@ export const updateChore: typeof choresModel.updateChore = async (choreId, data)
   return withPeople(row);
 };
 
-export const setChoreCompletion: typeof choresModel.setChoreCompletion = async (choreId, completion) => {
+export const setChoreCompletion: typeof choresModel.setChoreCompletion = async (choreId, completion, next) => {
   const row = db.chores.find((c) => c.id === choreId);
   if (!row) throw new Error("No Chore found");
   Object.assign(row, completion, { updatedAt: db.now() });
+  if (completion.completedAt === null) {
+    const removed = new Set(db.chores.filter((c) => c.recurredFromId === choreId && !c.completedAt).map((c) => c.id));
+    db.chores = db.chores.filter((c) => !removed.has(c.id));
+    db.choreHistory = db.choreHistory.filter((e) => !removed.has(e.choreId));
+  } else if (next) {
+    const added = await createChore(next);
+    db.chores.find((c) => c.id === added.id)!.recurredFromId = choreId;
+    await createChoreHistoryEvent({ choreId: added.id, eventType: "created", dueDate: next.dueDate, actorId: completion.completedById });
+  }
   return withPeople(row);
+};
+
+export const deleteChore: typeof choresModel.deleteChore = async (householdId, choreId) => {
+  const gone = db.chores.find((c) => c.id === choreId && c.householdId === householdId);
+  if (!gone) return;
+  db.chores = db.chores.filter((c) => c !== gone);
+  db.choreHistory = db.choreHistory.filter((e) => e.choreId !== choreId);
+  // ON DELETE SET NULL: a chore its completion added stays, unlinked.
+  for (const c of db.chores) if (c.recurredFromId === choreId) c.recurredFromId = null;
 };
 
 export const createChoreHistoryEvent: typeof choresModel.createChoreHistoryEvent =

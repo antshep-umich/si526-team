@@ -643,3 +643,23 @@ describe("Chores left by someone who moved out", { tags: ["SCRUM-75"] }, () => {
     expect(onEditChore).toHaveBeenCalledWith(expect.objectContaining({ id: "Clean fridge" }));
   });
 });
+
+describe("Repeating chores on the list", { tags: ["SCRUM-104"] }, () => {
+  it("AC2: the card and its dropdown show how often it repeats", async () => {
+    listChores.mockResolvedValue({ ok: true, chores: [chore("Water plants", { repeat: "weekly" })] });
+    renderHome();
+
+    expect(await screen.findByText(/Repeats weekly/)).toBeInTheDocument();
+    const panel = await openPanel("Water plants");
+    expect(within(panel).getByText("Repeats:")).toBeInTheDocument();
+    expect(within(panel).getByText("Weekly")).toBeInTheDocument();
+  });
+
+  it("says nothing about repeating for a chore that doesn't", async () => {
+    listChores.mockResolvedValue({ ok: true, chores: [chore("Clean bathroom")] });
+    renderHome();
+    const panel = await openPanel("Clean bathroom");
+    expect(screen.queryByText(/Repeats/)).not.toBeInTheDocument();
+    expect(within(panel).queryByText("Repeats:")).not.toBeInTheDocument();
+  });
+});
